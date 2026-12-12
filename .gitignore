@@ -3,3 +3,4 @@ node_modules/
 *.log
 HANDOFF*.md
 DELETE/
+gas/.clasp.json

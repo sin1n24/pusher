@@ -2,18 +2,19 @@
 // 部品を置いて数値を決める。値の範囲は core/stage.js の RANGES だけを使う（検査とずれない）。
 // 試しに遊んで最後まで終えると、そのプレイを「作者記録」として公開できる（公開は遊ぶ画面の結果から）。
 import * as THREE from 'three';
+import { T } from './i18n.js?v=1';
 
 const DRAFT_KEY = 'pp_draft';
 const HZ = 60;
 
 // 表示名と単位。time 系（周期・ずらし）は秒で見せ、内部は刻み（1/60秒）
 const L = {
-  coins: ['はじめのコイン', '枚', 10], hand: ['手持ち', '枚', 1], time: ['制限時間', '秒', 5],
-  w: ['幅', 'mm', 10], stroke: ['押し出し', 'mm', 5], period: ['周期', '秒', 0], phase: ['ずらし', '秒', 0],
-  x: ['左右', 'mm', 5], z: ['前後', 'mm', 5], r: ['太さ（半径）', 'mm', 1], h: ['高さ', 'mm', 1], d: ['奥行き', 'mm', 5],
-  v: ['価値', '枚分', 1], n: ['積む枚数', '枚', 1],
+  coins: [T('はじめのコイン', 'Starting coins'), T('枚', ''), 10], hand: [T('手持ち', 'In hand'), T('枚', ''), 1], time: [T('制限時間', 'Time limit'), T('秒', 's'), 5],
+  w: [T('幅', 'Width'), 'mm', 10], stroke: [T('押し出し', 'Stroke'), 'mm', 5], period: [T('周期', 'Period'), T('秒', 's'), 0], phase: [T('ずらし', 'Offset'), T('秒', 's'), 0],
+  x: [T('左右', 'X'), 'mm', 5], z: [T('前後', 'Z'), 'mm', 5], r: [T('太さ（半径）', 'Radius'), 'mm', 1], h: [T('高さ', 'Height'), 'mm', 1], d: [T('奥行き', 'Depth'), 'mm', 5],
+  v: [T('価値', 'Value'), T('枚分', ''), 1], n: [T('積む枚数', 'Stack'), T('枚', ''), 1],
 };
-const PART_JA = { peg: 'ピン', block: 'ブロック', rainbow: '虹コイン', tower: 'コインタワー' };
+const PART_JA = { peg: T('ピン', 'Peg'), block: T('ブロック', 'Block'), rainbow: T('虹コイン', 'Rainbow coin'), tower: T('コインタワー', 'Coin tower') };
 const NEW_PART = {
   peg: { r: 12, h: 30 }, block: { w: 60, d: 20, h: 25 }, rainbow: { v: 10 }, tower: { n: 8, v: 2 },
 };
@@ -128,37 +129,37 @@ export function createEditor(api) {
     const ks = keys();
     const sp = st.parts[sel];
     panel.innerHTML = `
-      <div class="edHead"><b>ステージを作る</b><span><button id="edUndo" title="元に戻す (Ctrl+Z)" ${undo.length ? '' : 'disabled'}>↶</button><button id="edRedo" title="やり直す (Ctrl+Y)" ${redo.length ? '' : 'disabled'}>↷</button><button id="edTest" class="main">試しに遊ぶ</button><button id="edClose">遊ぶ画面へ</button></span></div>
-      <p class="dim edNote">試しに最後まで遊ぶと、そのプレイを<b>作者記録</b>としてステージと一緒に公開できます。</p>
+      <div class="edHead"><b>${T('ステージを作る', 'Stage editor')}</b><span><button id="edUndo" title="${T('元に戻す', 'Undo')} (Ctrl+Z)" ${undo.length ? '' : 'disabled'}>↶</button><button id="edRedo" title="${T('やり直す', 'Redo')} (Ctrl+Y)" ${redo.length ? '' : 'disabled'}>↷</button><button id="edTest" class="main">${T('試しに遊ぶ', 'Test play')}</button><button id="edClose">${T('タイトルへ', 'Title')}</button></span></div>
+      <p class="dim edNote">${T('試しに最後まで遊ぶと、そのプレイを<b>作者記録</b>としてステージと一緒に公開できます。', "Finish a test play to publish it with the stage as the <b>author's record</b>.")}</p>
       <p id="edErr" class="ng"></p>
-      <h3>おまかせで作る <span class="dim">型を選ぶと自動で組み立てます。気に入るまで押して、あとは下で細かく直せます</span></h3>
+      <h3>${T('おまかせで作る', 'Auto build')} <span class="dim">${T('型を選ぶと自動で組み立てます。気に入るまで押して、あとは下で細かく直せます', 'Pick a style to generate a stage. Press until you like it, then fine-tune below')}</span></h3>
       <div>${Object.entries(AUTO_JA).map(([k, v]) => `<button data-auto="${k}" class="${k === 'any' ? 'main' : ''}">${v}</button>`).join('')}</div>
-      <h3>基本</h3>
+      <h3>${T('基本', 'Basics')}</h3>
       ${slider('eCoins', L.coins[0], L.coins[1], RG.stage.coins[0], RG.stage.coins[1], 10, st.coins)}
       ${slider('eHand', L.hand[0], L.hand[1], RG.stage.hand[0], RG.stage.hand[1], 1, st.hand)}
       ${slider('eTime', L.time[0], L.time[1], RG.stage.time[0], 180, 5, st.time)}
-      <div class="edRow"><span>はじめの山</span><span class="dim">種 ${st.seed}</span><button id="eSeed" style="white-space:nowrap">積み直す</button></div>
-      <h3>鍵（押し出し板）<span class="dim"> ${ks.length}枚・幅の合計 ${G.FIELD_W}mm・画面の鍵をタップすると、その鍵の設定へ</span></h3>
+      <div class="edRow"><span>${T('はじめの山', 'Starting pile')}</span><span class="dim">${T('種', 'seed')} ${st.seed}</span><button id="eSeed" style="white-space:nowrap">${T('積み直す', 'Reshuffle')}</button></div>
+      <h3>${T('鍵（押し出し板）', 'Keys (pushers)')}<span class="dim"> ${T(`${ks.length}枚・幅の合計 ${G.FIELD_W}mm・画面の鍵をタップすると、その鍵の設定へ`, `${ks.length} keys, total width ${G.FIELD_W}mm. Tap a key on screen to edit it`)}</span></h3>
       ${ks.map((k, i) => `
         <div class="edKey${i === hk ? ' on' : ''}" data-k="${i}">
-          <div class="edKeyHead"><b>鍵 ${i + 1}</b><span>
-            <button data-split="${i}" ${ks.length >= 10 || k.w < 60 ? 'disabled' : ''}>分ける</button>
-            <button data-merge="${i}" ${i >= ks.length - 1 ? 'disabled' : ''}>右とつなぐ</button></span></div>
+          <div class="edKeyHead"><b>${T('鍵', 'Key')} ${i + 1}</b><span>
+            <button data-split="${i}" ${ks.length >= 10 || k.w < 60 ? 'disabled' : ''}>${T('分ける', 'Split')}</button>
+            <button data-merge="${i}" ${i >= ks.length - 1 ? 'disabled' : ''}>${T('右とつなぐ', 'Merge right')}</button></span></div>
           ${ks.length > 1 ? slider(`kw${i}`, L.w[0], L.w[1], 30, 270, 10, k.w) : ''}
           ${slider(`ks${i}`, L.stroke[0], L.stroke[1], RG.key.stroke[0], RG.key.stroke[1], 5, k.stroke)}
           ${slider(`kp${i}`, L.period[0], L.period[1], RG.key.period[0], RG.key.period[1], 6, k.period, sec)}
           ${slider(`kf${i}`, L.phase[0], L.phase[1], 0, k.period - 1, 1, k.phase, sec)}
         </div>`).join('')}
-      <h3>部品 <span class="dim">選んでから場所をタップ。置いた部品はドラッグで動かせます</span></h3>
+      <h3>${T('部品', 'Parts')} <span class="dim">${T('選んでから場所をタップ。置いた部品はドラッグで動かせます', 'Choose one, then tap to place. Drag placed parts to move them')}</span></h3>
       <div>${Object.keys(PART_JA).map(t => `<button data-tool="${t}" class="${tool === t ? 'main' : ''}">＋${PART_JA[t]}</button>`).join('')}</div>
       ${sp && sp.type !== 'keys' ? `
         <div class="edKey">
-          <div class="edKeyHead"><b>${PART_JA[sp.type]}</b><span><button id="ePartCopy">複製</button><button id="ePartDel">取り除く</button><button id="ePartOff">選択をやめる</button></span></div>
+          <div class="edKeyHead"><b>${PART_JA[sp.type]}</b><span><button id="ePartCopy">${T('複製', 'Copy')}</button><button id="ePartDel">${T('取り除く', 'Remove')}</button><button id="ePartOff">${T('選択をやめる', 'Deselect')}</button></span></div>
           ${G.PART_FIELDS[sp.type].map(f => slider(`pf_${f}`, L[f][0], L[f][1], RG[sp.type][f][0], RG[sp.type][f][1], L[f][2], sp[f])).join('')}
         </div>` : ''}
-      <h3>見本から始める</h3>
-      <div>${STAGES.map((s, i) => `<button data-sample="${i}">${s.name}</button>`).join('')}</div>
-      <p class="dim">ステージ ${G.stageId(G.encodeStage(st)).slice(0, 8)}</p>`;
+      <h3>${T('見本から始める', 'Start from a sample')}</h3>
+      <div>${STAGES.map((s, i) => `<button data-sample="${i}">${T(s.name, s.nameEn || s.name)}</button>`).join('')}</div>
+      <p class="dim">${T('ステージ', 'Stage')} ${G.stageId(G.encodeStage(st)).slice(0, 8)}</p>`;
     wire();
   }
 
@@ -171,7 +172,7 @@ export function createEditor(api) {
 
   function wire() {
     $('edTest').onclick = () => { commit(false); go(`s=${G.bytesToB64u(G.encodeStage(st))}&ed=1`); };
-    $('edClose').onclick = () => go(`s=${G.bytesToB64u(G.encodeStage(st))}`);
+    $('edClose').onclick = () => { history.replaceState(null, '', location.pathname); dispatchEvent(new HashChangeEvent('hashchange')); };   // 下書きは自動保存されている
     bindRange('eCoins', v => st.coins = v, v => v, L.coins[1]);
     bindRange('eHand', v => st.hand = v, v => v, L.hand[1]);
     bindRange('eTime', v => st.time = v, v => v, L.time[1]);
@@ -187,8 +188,8 @@ export function createEditor(api) {
       bindRange(`kw${i}`, v => { setWidth(i, v); }, v => v, 'mm');
       if ($(`kw${i}`)) { const el = $(`kw${i}`), oi = el.oninput; el.onchange = () => { commit(true); }; el.oninput = oi; }
       bindRange(`ks${i}`, v => k.stroke = v, v => v, 'mm');
-      bindRange(`kp${i}`, v => { k.period = v; if (k.phase >= v) k.phase = v - 1; }, sec, '秒');
-      bindRange(`kf${i}`, v => k.phase = v, sec, '秒');
+      bindRange(`kp${i}`, v => { k.period = v; if (k.phase >= v) k.phase = v - 1; }, sec, T('秒', 's'));
+      bindRange(`kf${i}`, v => k.phase = v, sec, T('秒', 's'));
     });
     panel.querySelectorAll('[data-split]').forEach(b => b.onclick = () => { begin(); splitKey(+b.dataset.split); commit(true); });
     panel.querySelectorAll('[data-merge]').forEach(b => b.onclick = () => { begin(); mergeKey(+b.dataset.merge); commit(true); });
@@ -200,7 +201,7 @@ export function createEditor(api) {
       for (const f of G.PART_FIELDS[sp.type]) bindRange(`pf_${f}`, v => sp[f] = v, v => v, L[f][1]);
       $('ePartDel').onclick = () => { begin(); st.parts.splice(sel, 1); sel = -1; commit(true); };
       $('ePartCopy').onclick = () => {
-        if (st.parts.length >= 40) { $('edErr').textContent = '部品は40個までです'; return; }
+        if (st.parts.length >= 40) { $('edErr').textContent = T('部品は40個までです', 'Up to 40 parts'); return; }
         begin();
         const c = { ...sp }, r = RG[sp.type];
         c.x = clamp(sp.x + 30 <= r.x[1] ? sp.x + 30 : sp.x - 30, r.x);
@@ -236,7 +237,7 @@ export function createEditor(api) {
     if (!open) return;
     const pt = floorPoint(e); if (!pt) return;
     if (tool) {
-      if (st.parts.length >= 40) { $('edErr').textContent = '部品は40個までです'; return; }
+      if (st.parts.length >= 40) { $('edErr').textContent = T('部品は40個までです', 'Up to 40 parts'); return; }
       begin();
       const p = { type: tool, x: 0, z: 0, ...NEW_PART[tool] };
       // 種類ごとの並び順に合わせる（エンコードは PART_FIELDS の順で読み書きするので形は自由）
@@ -298,7 +299,7 @@ export function createEditor(api) {
 }
 
 // ---- おまかせで作る：型に沿って、鍵の分け方・リズムと部品をそれらしく組む（乱数はここだけ。決まったステージは固定のデータになる） ----
-const AUTO_JA = { any: 'おまかせ', wave: '波', alt: 'たがいちがい', poly: 'ずれて揃う', free: 'ばらばら' };
+const AUTO_JA = { any: T('おまかせ', 'Surprise me'), wave: T('波', 'Wave'), alt: T('たがいちがい', 'Alternate'), poly: T('ずれて揃う', 'Polyrhythm'), free: T('ばらばら', 'Random') };
 function autoStage(kind, G, STAGES) {
   const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
   const pick = a => a[R(0, a.length - 1)];

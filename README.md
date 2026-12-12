@@ -12,6 +12,9 @@
 | `index.html` / `main.js` | 画面・操作・共有（Three.js r160 を CDN から） |
 | `look.js` | 筐体・コイン・照明の見た目 |
 | `fx.js` | 演出（火花・受け皿のコイン・看板文字）。描画と音だけで物理には触れない |
+| `meta.js` | 自己ベスト・メダル・設定・ランキング（GAS）の受け口 |
+| `i18n.js` | 日英切り替え。文言は使う場所に `T('日本語', 'English')` で書く |
+| `gas/Code.js` | ランキングの GAS（スプレッドシート付き。`clasp push` → 既存デプロイを更新） |
 | `editor.js` | ステージエディタ（`#e=`） |
 | `assets/` | ロゴ（`tools/logo.mjs` で生成）・コインの刻印・アイコン |
 | `core/sim.js` | 物理の核（描画なし、ブラウザ/Node 共通）。`SIM_VER` |
