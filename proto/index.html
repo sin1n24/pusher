@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>フィジカルプッシャー 決定性検証</title>
+<style>
+  html,body{margin:0;height:100%;background:#15171a;color:#e8e6e1;font:14px/1.5 system-ui,sans-serif;overflow:hidden;touch-action:none}
+  canvas{display:block}
+  #hud{position:fixed;top:8px;left:8px;right:8px;display:flex;gap:12px;align-items:center;pointer-events:none}
+  #hud b{font-size:20px}
+  #bar{position:fixed;bottom:8px;left:8px;right:8px;display:flex;gap:8px;flex-wrap:wrap}
+  button{font:inherit;background:#2b2f35;color:#e8e6e1;border:1px solid #4a4f57;border-radius:6px;padding:8px 12px}
+  #panel{position:fixed;inset:48px 12px 64px;background:#1d2024ee;border:1px solid #4a4f57;border-radius:8px;padding:12px;overflow:auto;display:none;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:12px}
+  #panel.on{display:block}
+  .ok{color:#7fd17f}.ng{color:#ff7a7a}
+  #msg{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:18px;pointer-events:none}
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="hud"><span>手持ち <b id="hand">-</b></span><span>獲得 <b id="won">-</b></span><span id="info"></span></div>
+<div id="msg">準備中…</div>
+<div id="bar">
+  <button id="bShare">この手順を共有</button>
+  <button id="bVerify">端末間チェック</button>
+  <button id="bReset">最初から</button>
+</div>
+<div id="panel"></div>
+<script type="module" src="main.js?v=1"></script>
+</body>
+</html>

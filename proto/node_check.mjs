@@ -1,0 +1,15 @@
+import R from '../vendor/rapier-det-0.21.0.mjs';
+import * as S from './sim.js';
+await R.init();
+const END = 3000;
+const t0 = performance.now();
+const a1 = S.replay(R, S.testScript(0), END);
+const t1 = performance.now();
+const b  = S.replay(R, S.testScript(1), END);
+const a2 = S.replay(R, S.testScript(0), END);
+console.log('A1', JSON.stringify(a1));
+console.log('B ', JSON.stringify(b));
+console.log('A2', JSON.stringify(a2));
+console.log('A1==A2', a1.final === a2.final && a1.marks.join() === a2.marks.join());
+console.log('ms/step', ((t1 - t0) / (END + S.CFG.settleTicks)).toFixed(3));
+console.log('code', S.encodeInputs(S.testScript(0)).length, 'chars', JSON.stringify(S.decodeInputs(S.encodeInputs(S.testScript(0)))) === JSON.stringify(S.testScript(0)));

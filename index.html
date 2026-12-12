@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PHYSICAL PUSHER フィジカルプッシャー</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<style>
+  html,body{margin:0;height:100%;background:#15171a;color:#e8e6e1;font:15px/1.6 system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+  canvas{display:block}
+  #hud{position:fixed;top:8px;left:10px;right:10px;display:flex;gap:16px;align-items:baseline;pointer-events:none}
+  #hud b{font-size:24px}
+  #timebar{position:fixed;top:0;left:0;height:3px;background:#d9b44a;width:0}
+  #ver{position:fixed;right:8px;bottom:6px;font-size:11px;opacity:.5;z-index:2}
+  .card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88vw,420px);background:#1d2024f2;border:1px solid #4a4f57;border-radius:10px;padding:18px 20px;display:none;max-height:86vh;overflow:auto}
+  .card.on{display:block}
+  .card .logo{display:block;width:100%;max-width:340px;margin:0 auto 2px}
+  .card h1{margin:0 0 4px;font-size:22px}
+  .card h2{margin:0 0 8px;font-size:18px}
+  .big{font-size:44px;font-weight:700;line-height:1.1}
+  .dim{opacity:.7;font-size:13px}
+  .ok{color:#7fd17f}.ng{color:#ff7a7a}
+  button{font:inherit;background:#2b2f35;color:#e8e6e1;border:1px solid #4a4f57;border-radius:6px;padding:9px 14px;margin:4px 6px 0 0}
+  button.main{background:#d9b44a;color:#15171a;border-color:#d9b44a;font-weight:700}
+  textarea{width:100%;box-sizing:border-box;background:#111;color:#e8e6e1;border:1px solid #4a4f57;border-radius:6px;font:12px ui-monospace,monospace;height:5.5em;margin-top:6px;user-select:text}
+  #msg{position:fixed;bottom:16%;left:0;right:0;text-align:center;font-size:17px;pointer-events:none;text-shadow:0 1px 4px #000}
+  #tools{position:fixed;top:6px;right:8px;display:flex;gap:4px;z-index:2}
+  #tools button{margin:0;padding:4px 10px;background:#2b2f35cc}
+  #bTune{position:fixed;left:8px;bottom:6px;z-index:2;padding:4px 10px}
+  .pop{position:fixed;transform:translate(-50%,-50%);font-weight:800;font-size:20px;color:#ffd36a;text-shadow:0 2px 6px #000;pointer-events:none;animation:pop .9s ease-out forwards}
+  .pop.silver{color:#e8eef5}
+  .pop.rain{font-size:30px;background:linear-gradient(90deg,#ff6b6b,#ffd36a,#6bffb0,#6bc8ff,#c86bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  /* エディタ：縦長は下半分、横長は右側 */
+  #edPanel{display:none;position:fixed;left:0;right:0;bottom:0;height:52vh;overflow:auto;background:#1a1d21f4;border-top:1px solid #4a4f57;padding:8px 12px 40px;box-sizing:border-box;touch-action:pan-y;z-index:2}
+  body.editing #edPanel{display:block}
+  body.editing #hud,body.editing #timebar,body.editing #msg,body.editing #bPause{display:none}
+  @media (min-aspect-ratio:1/1){#edPanel{left:auto;top:0;height:auto;width:min(380px,40vw);border-top:0;border-left:1px solid #4a4f57}}
+  #edPanel h3{font-size:14px;margin:14px 0 4px;border-bottom:1px solid #333a42;padding-bottom:2px}
+  .edHead{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;position:sticky;top:-8px;background:#1a1d21;padding:4px 0;z-index:1}
+  .edHead button{margin-top:0}
+  .edNote{margin:4px 0}
+  .edRow{display:grid;grid-template-columns:7em 1fr 4.6em;align-items:center;gap:8px;margin:2px 0}
+  .edRow input[type=range]{width:100%;accent-color:#d9b44a}
+  .edRow output{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+  .edKey{border:1px solid #333a42;border-radius:6px;padding:4px 8px;margin:6px 0}
+  .edKey.on{border-color:#d9b44a;background:#d9b44a14}
+  .edKeyHead{display:flex;justify-content:space-between;align-items:center}
+  .edKeyHead button{padding:3px 8px;font-size:13px}
+  #edPanel button[disabled]{opacity:.35}
+  #edPanel #edErr{margin:0;font-size:13px}
+  @keyframes pop{0%{opacity:0;margin-top:0}15%{opacity:1}100%{opacity:0;margin-top:-60px}}
+
+  /* カジノ風の表示：払い出し計のような数字、看板の文字 */
+  #hud b{display:inline-block;min-width:2.2em;padding:1px 7px;margin-left:4px;border-radius:5px;background:linear-gradient(#1a0508,#2a0a10);border:1px solid #7a5a1c;color:#ffd36a;font-family:ui-monospace,Consolas,monospace;text-align:right;text-shadow:0 0 6px rgba(255,190,70,.7);box-shadow:inset 0 1px 4px #000}
+  #hud b.bump{animation:bump .28s ease-out}
+  @keyframes bump{0%{transform:scale(1.35);color:#fff}100%{transform:scale(1)}}
+  #time.hurry{color:#ff5a5a;font-weight:800;animation:hurry .5s ease-in-out infinite alternate}
+  @keyframes hurry{from{transform:scale(1)}to{transform:scale(1.18)}}
+  #scoreNum{display:inline-block;color:#ffd36a;text-shadow:0 0 14px rgba(255,190,70,.6)}
+  #scoreNum.bump{animation:bump .4s ease-out}
+  #banner{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;z-index:20;white-space:nowrap;
+    font:900 clamp(44px,12vw,110px)/1 "Arial Black",Impact,system-ui,sans-serif;letter-spacing:.04em;font-style:italic;
+    background:linear-gradient(#fff6c9,#ffd24a 45%,#c7861c 55%,#ffe58a);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 2px #5a2a00) drop-shadow(0 4px 0 #6a1010) drop-shadow(0 0 18px rgba(255,170,40,.6))}
+  #banner.on{animation:banner var(--d,.9s) cubic-bezier(.2,1.4,.4,1) forwards}
+  #banner.ready{font-size:clamp(36px,9vw,80px)}
+  #banner.jackpot{--d:1.8s;background:linear-gradient(90deg,#ff5a5a,#ffb84a,#ffe85a,#5aff9a,#5ac8ff,#b45aff,#ff5a5a);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:banner 1.8s cubic-bezier(.2,1.4,.4,1) forwards,rainbowText .6s linear infinite}
+  #banner.big,#banner.timeup,#banner.finish{--d:1.3s}
+  #banner.timeup{background:linear-gradient(#fff,#ff8a8a 45%,#c01a1a 55%,#ffb0b0);-webkit-background-clip:text;background-clip:text}
+  @keyframes banner{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}30%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.05)}}
+  @keyframes rainbowText{to{background-position:200% 0}}
+  #combo{position:fixed;right:18px;top:58px;opacity:0;pointer-events:none;z-index:15;font:900 34px/1 "Arial Black",Impact,sans-serif;font-style:italic;color:#ffd36a;text-shadow:0 3px 0 #6a1010,0 0 12px rgba(255,170,40,.7)}
+  #combo.on{animation:combo .9s ease-out forwards}
+  #combo.hot{color:#ff7a4a;font-size:44px}
+  @keyframes combo{0%{opacity:0;transform:scale(1.8)}15%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0}}
+  #flash{position:fixed;inset:0;pointer-events:none;z-index:14;opacity:0}
+  #flash.on.rainbow{background:linear-gradient(115deg,rgba(255,80,80,.35),rgba(255,220,80,.35),rgba(80,255,160,.35),rgba(80,180,255,.35),rgba(190,80,255,.35));background-size:300% 100%;animation:flash 1.2s ease-out forwards}
+  @keyframes flash{0%{opacity:0;background-position:0 0}12%{opacity:1}100%{opacity:0;background-position:300% 0}}
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="timebar"></div>
+<div id="hud"><span>手持ち <b id="hand">-</b></span><span>獲得 <b id="won">-</b></span><span id="goal" class="dim"></span><span id="time" class="dim"></span></div>
+<div id="msg"></div>
+<div id="tools"><button id="bMute" title="音">🔈</button><button id="bPause" title="一時停止" style="display:none">❚❚</button></div>
+<div id="ver"></div>
+<div id="card" class="card"></div>
+<script type="module" src="main.js?v=29"></script>
+</body>
+</html>
