@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import R from './vendor/rapier-det-0.21.0.mjs';
-import * as S from './core/sim.js?v=4';
+import * as S from './core/sim.js?v=6';
 import * as G from './core/stage.js?v=3';
-import { STAGES } from './core/stages.js?v=3';
-import { createEditor } from './editor.js?v=4';
+import { STAGES } from './core/stages.js?v=4';
+import { createEditor } from './editor.js?v=6';
 import * as LOOK from './look.js?v=6';
-import { createFX } from './fx.js?v=4';
+import { createFX } from './fx.js?v=6';
 
 const VERSION = 'v0.3';
 const DEBUG = location.search.includes('debug');
@@ -128,7 +128,30 @@ function paintRainbow(now) {
   rainG.beginPath(); rainG.arc(64, 64, 61, 0, Math.PI * 2); rainG.stroke();
   rainTex.needsUpdate = true;
 }
-const rainMat = new THREE.MeshStandardMaterial({ map: rainTex, metalness: 0.25, roughness: 0.3 });
+const rainMat = new THREE.MeshStandardMaterial({ map: rainTex, metalness: 0.25, roughness: 0.3, emissive: 0xffffff, emissiveMap: rainTex, emissiveIntensity: 0.45 });
+// 虹コインの目印：上に浮かぶ虹色の矢印と、細い光の柱（埋もれても場所が分かる）
+const markTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 160;
+  const g = cv.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 128, 0);
+  ['#ff5a5a', '#ffb84a', '#ffe85a', '#5aff9a', '#5ac8ff', '#b45aff'].forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c));
+  g.shadowColor = 'rgba(255,255,255,.9)'; g.shadowBlur = 14;
+  g.fillStyle = gr; g.strokeStyle = '#fff'; g.lineWidth = 6;
+  g.beginPath(); g.moveTo(20, 30); g.lineTo(108, 30); g.lineTo(64, 120); g.closePath(); g.fill(); g.stroke();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const markMat = new THREE.SpriteMaterial({ map: markTex, depthTest: false, transparent: true, toneMapped: false });
+const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+const beamGeo = new THREE.CylinderGeometry(0.35, 0.9, 12, 16, 1, true); beamGeo.translate(0, 6, 0);
+const markPool = [];
+function rainMark(i) {
+  if (!markPool[i]) {
+    const s = new THREE.Sprite(markMat); s.scale.set(2.6, 3.2, 1); s.renderOrder = 10;
+    const b = new THREE.Mesh(beamGeo, beamMat);
+    scene.add(s, b); markPool[i] = { s, b };
+  }
+  return markPool[i];
+}
 const rainPool = [];
 function rainMesh(i) {
   if (!rainPool[i]) { rainPool[i] = new THREE.Mesh(coinGeo, rainMat); rainPool[i].castShadow = rainPool[i].receiveShadow = SHADOW; scene.add(rainPool[i]); }
@@ -178,7 +201,14 @@ function draw(now) {
     for (const c of sim.coins) {
       if (!c.alive) continue;
       const d = smoothed(c);
-      if (c.kind === 'r') { const m = rainMesh(nr++); m.position.copy(d.p); m.quaternion.copy(d.q); m.visible = true; continue; }
+      if (c.kind === 'r') {
+        const mk = rainMark(nr), m = rainMesh(nr++);
+        m.position.copy(d.p); m.quaternion.copy(d.q); m.visible = true;
+        const bob = Math.sin(performance.now() / 260 + nr) * 0.35;
+        mk.s.position.set(d.p.x, d.p.y + 5 + bob, d.p.z); mk.b.position.copy(d.p);
+        mk.s.visible = mk.b.visible = state !== 'edit';
+        continue;
+      }
       if (n >= MAXC) continue;
       m4.compose(d.p, d.q, one);
       coinMesh.setMatrixAt(n, m4);
@@ -186,6 +216,7 @@ function draw(now) {
       n++;
     }
     for (let i = nr; i < rainPool.length; i++) rainPool[i].visible = false;
+    for (let i = nr; i < markPool.length; i++) markPool[i].s.visible = markPool[i].b.visible = false;
     if (nr) paintRainbow(now);
     coinMesh.count = n;
     coinMesh.instanceMatrix.needsUpdate = true;
@@ -198,12 +229,15 @@ function draw(now) {
     });
     sim.keys.forEach((k, i) => { if (!keyMeshes[i]) return; const z = k.body.translation().z; keyMeshes[i].position.z = keyPrev && alpha < 1 ? keyPrev[i] + (z - keyPrev[i]) * alpha : z; });
   }
-  if (!sim) { coinMesh.count = 0; for (const m of rainPool) m.visible = false; }
+  if (!sim) { coinMesh.count = 0; for (const m of rainPool) m.visible = false; for (const m of markPool) m.s.visible = m.b.visible = false; }
   ghost.visible = state === 'play' && !paused;
   // 揺れと縁の光（描画だけ）
   fx.shake *= 0.86; fx.flash *= 0.9;
   camera.position.set(camBase.x + (Math.random() - 0.5) * fx.shake, camBase.y + (Math.random() - 0.5) * fx.shake, camBase.z);
   camera.lookAt(0, 0, -7);
+  const feverOn = sim && sim.started && sim.tick < sim.feverUntil && !sim.over;
+  document.body.classList.toggle('fever', !!feverOn);
+  if (feverOn) { fx.flash = Math.max(fx.flash, 0.5 + 0.5 * Math.sin(now / 60)); if (state === 'play' || state === 'replay') feverTune(now); }
   LOOK.animateCabinet(cabinet, now, fx.flash);
   renderer.render(scene, camera);
 }
@@ -291,8 +325,14 @@ const sfx = {
     [784, 1047, 1319].forEach(f => tone(f, 0.42, 0.6, 0.035, 'triangle'));
   },
   ready() { tone(880, 0, 0.12, 0.05, 'triangle'); },
+  // FEVER の曲の1音（半音の数）。小節の頭は低音も
+  note(n, head) {
+    const f = 659 * 2 ** (n / 12);
+    tone(f, 0, 0.12, 0.035, 'square'); tone(f * 2, 0, 0.08, 0.012, 'triangle');
+    if (head) tone(165 * 2 ** (n / 12 * 0), 0, 0.2, 0.05, 'triangle');
+  },
   go() { tone(1320, 0, 0.1, 0.06, 'square'); tone(1760, 0.08, 0.25, 0.05, 'triangle'); },
-  tick() { noise(0, 0.025, 0.05, 2600); tone(1500, 0, 0.03, 0.02); },
+  tick(hi) { noise(0, 0.025, hi ? 0.08 : 0.05, 2600); tone(hi ? 1900 : 1500, 0, 0.04, hi ? 0.035 : 0.02); },
   buzzer() { tone(220, 0, 0.6, 0.06, 'sawtooth'); tone(330, 0, 0.6, 0.03, 'square'); },
   count(k) { tone(900 + Math.min(k, 60) * 18, 0, 0.04, 0.025, 'triangle'); },
   done() { [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, i * 0.05, 0.5, 0.05)); },
@@ -355,7 +395,8 @@ function consumeEvents(now) {
     $('won').classList.remove('bump'); void $('won').offsetWidth; $('won').classList.add('bump');
     if (e.kind === 'r') { floatText(e.x, `虹 +${e.value}`, 'rain'); fx.stopUntil = now + 160; }
     else if (e.kind === 't') { sfx.tower(e.x); floatText(e.x, `+${e.value}`, 'silver'); fx.shake = Math.max(fx.shake, 0.5); }
-    else { sfx.coin(e.x, now); floatText(e.x, '+1'); }
+    else { sfx.coin(e.x, now); floatText(e.x, `+${e.value}`, e.fever ? 'fever' : ''); }
+    if (e.feverStart) { FX.say('FEVER!', 'fever', 1600); FX.shower(220, 'rainbow'); sfx.fanfare(); fx.shake = Math.max(fx.shake, 1.2); }
   }
 }
 
@@ -414,7 +455,7 @@ function enterEditor(code) {
 
 function newSim() {
   if (sim) sim.world.free();
-  inputs = []; pending = null; rpK = 0; speed = 1; paused = false; introFast = false; evSeen = 0; lastSec = -1;
+  inputs = []; pending = null; rpK = 0; speed = 1; paused = false; introFast = false; evSeen = 0; lastSec = -1; chanceShown = false; holding = false;
   FX.reset(); $('time').classList.remove('hurry');
   disp.length = 0; prevV.length = 0; prevPose.length = 0; keyPrev = null; alpha = 1; hitQueue = [];
   msg('');
@@ -446,10 +487,10 @@ function card(html, after) {
 // 特別なコインの説明（ステージに置かれているものだけ）
 function specialsText() {
   const t = [];
-  for (const p of stage.parts) {
-    if (p.type === 'rainbow') t.push(`虹コインは1枚で ${p.v} 枚分`);
-    if (p.type === 'tower') t.push(`銀のタワーは1枚で ${p.v} 枚分`);
-  }
+  const rv = stage.parts.filter(p => p.type === 'rainbow').map(p => p.v);
+  const tv = stage.parts.filter(p => p.type === 'tower').map(p => p.v);
+  if (rv.length) t.push(rv.length === 1 ? `虹コインは ${rv[0]} 枚分` : `虹コイン ${rv.length} 枚（${rv.join('・')} 枚分）`);
+  if (tv.length) t.push(`銀のタワーは1枚で ${[...new Set(tv)].join('・')} 枚分`);
   return t.length ? t.join('、') + '。<br>' : '';
 }
 
@@ -474,8 +515,9 @@ function introDone(save = true) {
   } else {
     state = 'ready';
     card(`<img class="logo" src="assets/logo.svg" alt="PHYSICAL PUSHER"><div class="dim" style="text-align:center;margin-bottom:8px">フィジカルプッシャー</div>
-      <p>押して狙い、離してコインを落とす。押し出されて手前に落ちたコインは獲得、手持ちに戻ってまた投げられる。</p>
+      <p>押した位置にコインを落とす。押したままなら落とし続ける。手前に落ちたコインは獲得、手持ちに戻ってまた投げられる。</p>
       <p>鍵の形をした押し出し板は、1枚ずつ別々のリズムで動く。そろって押す瞬間を読もう。</p>
+      <p class="dim"><b style="color:#f6dc8c">FEVER</b> ${C.feverNeed} 枚取ると ${C.feverTicks / C.hz} 秒間 獲得2倍。<b style="color:#f6dc8c">CHANCE</b> 時間の半分でコインが降る。</p>
       <p class="dim">${specialsText()}制限 ${stage.time} 秒 ／ 手持ち ${stage.hand} 枚。手持ちが尽きて3秒たつか、時間切れで終わり。</p>
       ${author ? `<p>目標：作者記録 <b>${author.score}</b> 枚分</p>` : ''}
       ${fromEditor ? '<p class="ok">試しに遊ぶ：最後まで遊ぶと、このプレイを作者記録として公開できます。</p>' : ''}
@@ -511,10 +553,15 @@ function aim(e) {
   ghost.position.x = S.dropX(aimXi);
 }
 const cv = renderer.domElement;
-cv.addEventListener('pointerdown', e => aim(e));
+// 押している間は、間隔が空くたびに今の位置へ落とし続ける（連打しなくてよい）
+let holding = false;
+cv.addEventListener('pointerdown', e => { aim(e); if (state === 'play' && !paused) holding = true; });
 cv.addEventListener('pointermove', e => aim(e));
+addEventListener('pointercancel', () => holding = false);
+addEventListener('blur', () => holding = false);
 cv.addEventListener('pointerup', e => {
   aim(e);
+  holding = false;
   if (paused) return;
   if (state === 'play') pending = aimXi;
   else if (state === 'replay') speed = speed === 1 ? 4 : 1;
@@ -553,6 +600,7 @@ function frame(now) {
     while (acc >= 1 / C.hz && n < maxN && !sim.over) {
       acc -= 1 / C.hz; n++;
       const t = S.playTick(sim);
+      if (state === 'play' && holding && pending === null && S.canDrop(sim)) pending = aimXi;
       if (state === 'play' && pending !== null) {
         if (S.drop(sim, pending)) { inputs.push([t, pending]); sfx.drop(S.dropX(pending)); FX.sparks(S.dropX(pending), C.dropY, C.dropZ, 6, 'white', 3, 1, 0.3); }
         pending = null;
@@ -574,22 +622,45 @@ function frame(now) {
   draw(now);
 }
 
-let lastSec = -1;
+// FEVER 中の短い繰り返しの曲（8分音符 140ms ごとに1音）
+const FEVER_NOTES = [0, 4, 7, 12, 7, 4, 0, 4, 5, 9, 12, 17, 12, 9, 5, 9];
+let feverBeat = -1;
+function feverTune(now) {
+  const b = Math.floor(now / 140);
+  if (b === feverBeat || paused) return;
+  feverBeat = b;
+  sfx.note(FEVER_NOTES[b % 16], b % 4 === 0);
+}
+
+let lastSec = -1, chanceShown = false;
 function hud() {
   const on = sim && sim.started;
   $('bPause').style.display = (state === 'play' || state === 'replay') ? '' : 'none';
-  if (!on) { $('goal').textContent = ''; $('hand').textContent = '-'; $('won').textContent = '-'; $('time').textContent = ''; $('timebar').style.width = 0; return; }
+  if (!on) { $('goal').textContent = ''; $('goalM').classList.remove('on'); $('hand').textContent = '-'; $('won').textContent = '-'; $('time').textContent = '-'; $('timebar').style.transform = 'scaleX(0)'; return; }
   const t = S.playTick(sim);
   const left = Math.max(0, sim.limit - t) / C.hz;
   $('hand').textContent = sim.hand;
   $('won').textContent = sim.score;
-  $('goal').textContent = author ? `作者 ${author.score}` : '';
-  $('time').textContent = left > 0 ? `残り ${left.toFixed(0)} 秒` : '時間切れ';
+  // FEVER のゲージ：ふだんは溜まり具合、FEVER 中は残り時間
+  const fv = sim.started && sim.tick < sim.feverUntil;
+  $('feverBar').style.width = (fv ? (sim.feverUntil - sim.tick) / C.feverTicks : sim.feverMeter / C.feverNeed) * 100 + '%';
+  $('fever').classList.toggle('on', fv);
+  $('goal').textContent = author ? author.score : '';
+  $('goalM').classList.toggle('on', !!author);
+  $('time').textContent = Math.ceil(left);
   const sec = Math.ceil(left);
-  const hurry = state === 'play' && left > 0 && left <= 10;
-  $('time').classList.toggle('hurry', hurry);
-  if (hurry && sec !== lastSec) { lastSec = sec; sfx.tick(); }
-  $('timebar').style.width = `${Math.max(0, 1 - t / sim.limit) * 100}%`;
+  const live = (state === 'play' || state === 'replay') && left > 0;
+  $('time').classList.toggle('warn', live && left <= 20 && left > 10);
+  $('time').classList.toggle('hurry', live && left <= 10);
+  if (live && left <= 20 && sec !== lastSec) {
+    lastSec = sec;
+    if (sec === 20) { FX.say('LAST 20 SEC', 'warn', 1300); sfx.ready(); }
+    else if (sec <= 5) { FX.count(sec); sfx.tick(true); }
+    else sfx.tick(sec <= 10);
+  }
+  // 中盤の CHANCE（物理が降らせる。ここでは知らせるだけ）
+  if (live && S.playTick(sim) >= S.chanceTick(sim) && !chanceShown) { chanceShown = true; FX.say('CHANCE!', 'big', 1300); FX.shower(120, 'gold'); sfx.fanfare(); }
+  $('timebar').style.transform = `scaleX(${Math.max(0, 1 - t / sim.limit)})`;
 }
 
 function breakdown() {

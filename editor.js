@@ -131,6 +131,8 @@ export function createEditor(api) {
       <div class="edHead"><b>ステージを作る</b><span><button id="edUndo" title="元に戻す (Ctrl+Z)" ${undo.length ? '' : 'disabled'}>↶</button><button id="edRedo" title="やり直す (Ctrl+Y)" ${redo.length ? '' : 'disabled'}>↷</button><button id="edTest" class="main">試しに遊ぶ</button><button id="edClose">遊ぶ画面へ</button></span></div>
       <p class="dim edNote">試しに最後まで遊ぶと、そのプレイを<b>作者記録</b>としてステージと一緒に公開できます。</p>
       <p id="edErr" class="ng"></p>
+      <h3>おまかせで作る <span class="dim">型を選ぶと自動で組み立てます。気に入るまで押して、あとは下で細かく直せます</span></h3>
+      <div>${Object.entries(AUTO_JA).map(([k, v]) => `<button data-auto="${k}" class="${k === 'any' ? 'main' : ''}">${v}</button>`).join('')}</div>
       <h3>基本</h3>
       ${slider('eCoins', L.coins[0], L.coins[1], RG.stage.coins[0], RG.stage.coins[1], 10, st.coins)}
       ${slider('eHand', L.hand[0], L.hand[1], RG.stage.hand[0], RG.stage.hand[1], 1, st.hand)}
@@ -191,6 +193,7 @@ export function createEditor(api) {
     panel.querySelectorAll('[data-split]').forEach(b => b.onclick = () => { begin(); splitKey(+b.dataset.split); commit(true); });
     panel.querySelectorAll('[data-merge]').forEach(b => b.onclick = () => { begin(); mergeKey(+b.dataset.merge); commit(true); });
     panel.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool = tool === b.dataset.tool ? null : b.dataset.tool; sel = -1; renderPanel(); rebuild3D(); });
+    panel.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { begin(); st = autoStage(b.dataset.auto, G, STAGES); sel = -1; tool = null; commit(true); });
     panel.querySelectorAll('[data-sample]').forEach(b => b.onclick = () => { begin(); st = structuredClone(STAGES[+b.dataset.sample].stage); sel = -1; tool = null; commit(true); });
     const sp = st.parts[sel];
     if (sp && sp.type !== 'keys') {
@@ -292,4 +295,51 @@ export function createEditor(api) {
       });
     },
   };
+}
+
+// ---- おまかせで作る：型に沿って、鍵の分け方・リズムと部品をそれらしく組む（乱数はここだけ。決まったステージは固定のデータになる） ----
+const AUTO_JA = { any: 'おまかせ', wave: '波', alt: 'たがいちがい', poly: 'ずれて揃う', free: 'ばらばら' };
+function autoStage(kind, G, STAGES) {
+  const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const pick = a => a[R(0, a.length - 1)];
+  if (kind === 'any' || !AUTO_JA[kind]) kind = pick(['wave', 'alt', 'poly', 'free']);
+  for (let tries = 0; tries < 30; tries++) {
+    const n = kind === 'wave' ? R(5, 10) : kind === 'alt' ? pick([4, 6]) : kind === 'poly' ? R(3, 5) : R(2, 6);
+    // 幅：合計 300mm、1枚 30mm 以上、10mm きざみ
+    let ws;
+    if (kind === 'wave' || kind === 'alt') { const w = Math.floor(300 / n / 10) * 10; ws = Array(n).fill(w); }
+    else { ws = Array(n).fill(30); let left = 300 - 30 * n; while (left > 0) { const i = R(0, n - 1), d = Math.min(left, 10 * R(1, 4)); ws[i] += d; left -= d; } }
+    ws[(n / 2) | 0] += 300 - ws.reduce((a, b) => a + b, 0);   // 端数は真ん中の鍵へ
+    const period = pick([180, 210, 240, 270, 300]);
+    const stroke = R(5, 8) * 10;
+    const keys = ws.map((w, i) => {
+      const per = kind === 'poly' ? pick([150, 180, 210, 240, 270, 300, 360, 420]) : period;
+      const ph = kind === 'wave' ? Math.round(i * per / n * pick([0.5, 0.7, 1])) % per
+        : kind === 'alt' ? (i % 2) * (per >> 1)
+        : kind === 'poly' ? 0 : R(0, per - 1);
+      return { w, stroke: kind === 'free' ? R(4, 9) * 10 : stroke, period: per, phase: ph };
+    });
+    const parts = [{ type: 'keys', keys }];
+    // 虹コイン：1〜3枚。奥の棚（取りにくい・10枚分）か場の中ほど（5枚分）
+    for (let i = 0, nr = R(1, 3); i < nr; i++) {
+      const shelf = Math.random() < 0.6;
+      parts.push({ type: 'rainbow', x: R(-11, 11) * 10, z: shelf ? -130 : R(-2, 6) * 10, v: shelf ? 10 : 5 });
+    }
+    // 銀のタワー：0〜2本
+    for (let i = 0, nt = R(0, 2); i < nt; i++) parts.push({ type: 'tower', x: R(-11, 11) * 10, z: R(-2, 7) * 10, n: R(4, 10), v: 2 });
+    // ピン・ブロック：左右対称に置くことが多い
+    const sym = Math.random() < 0.7;
+    for (let i = 0, np = R(0, 2); i < np; i++) {
+      const x = R(2, 12) * 10, z = R(0, 8) * 10, r = R(4, 8), h = R(8, 16);
+      parts.push({ type: 'peg', x: sym ? -x : R(-12, 12) * 10, z, r, h });
+      if (sym) parts.push({ type: 'peg', x, z, r, h });
+    }
+    if (Math.random() < 0.4) {
+      const x = R(7, 11) * 10, z = R(5, 8) * 10, w = R(3, 6) * 10, d = R(2, 4) * 10, h = R(10, 20);
+      parts.push({ type: 'block', x: -x, z, w, d, h }, { type: 'block', x, z, w, d, h });
+    }
+    const st = { coins: R(20, 30) * 10, hand: 20, time: 60, seed: (Math.random() * 0xffffffff) >>> 0, parts };
+    try { return G.validateStage(st); } catch (e) { /* 範囲外なら作り直す */ }
+  }
+  return structuredClone(STAGES[0].stage);
 }

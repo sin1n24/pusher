@@ -8,7 +8,9 @@ export const STAGES = [
     name: 'さざなみ', note: '3枚の鍵が少しずつ遅れて押し出す。まずはここで、押し出しの波に合わせて落とす感覚をつかむ。',
     stage: { ...base, seed: 101, coins: 220, parts: [
       { type: 'keys', keys: [key(100, 70, 240, 0), key(100, 70, 240, 40), key(100, 70, 240, 80)] },
-      { type: 'rainbow', x: 0, z: -130, v: 10 },
+      { type: 'rainbow', x: -90, z: -130, v: 10 },
+      { type: 'rainbow', x: 90, z: -130, v: 10 },
+      { type: 'rainbow', x: 0, z: 20, v: 5 },
       { type: 'tower', x: 80, z: 30, n: 8, v: 2 },
     ] },
   },

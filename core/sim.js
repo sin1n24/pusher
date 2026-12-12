@@ -5,7 +5,7 @@
 // SIM_VER：同じ手順の結果を変える変更（物理・初期の山の作り方・部品の動き・量子化・終了条件・スコア）を
 // したら必ず上げる。上げる前に旧版の写しを残し、tools/check.mjs --update で基準を作り直す。
 
-export const SIM_VER = 's3';   // s3: 虹コイン・コインタワー・角の丸い円柱・接触の固さ120。s2: 1刻み2分割・lengthUnit 3。s1・s2 は未公開
+export const SIM_VER = 's4';   // s4: FEVER（15枚獲得で8秒間 獲得2倍）・中盤の CHANCE（制限時間の半分でコイン12枚が降る）。s3: 虹コイン・コインタワー・角の丸い円柱・接触の固さ120。s2: 1刻み2分割・lengthUnit 3。s1・s2 は未公開
 
 export const CFG = {
   hz: 60,
@@ -21,6 +21,8 @@ export const CFG = {
   shape: 'round', round: 0.05,   // 角の丸い円柱（積み重ねが安定する）
   dropGap: 15,              // 投入の最小間隔（刻み）
   xSteps: 64,               // 投入位置の段階
+  feverNeed: 15, feverTicks: 480,
+  chanceCoins: 12,   // CHANCE：制限時間のちょうど半分で、場の上からコインが降る（毎回同じ位置）   // FEVER：普通のコインと虹・タワーを合わせて15枚取ると、8秒間 獲得が2倍
   dropXMin: -12, dropXMax: 12, dropY: 10, dropZ: -14,
   endIdle: 180,             // 手持ち0のまま、この刻みのあいだ獲得が無ければ終了
   windDown: 180,            // 時間切れの後、落ち着くまで見届ける刻み
@@ -120,7 +122,7 @@ export function createSim(R, stage) {
   const sim = {
     R, world, stage, keys, coins,
     tick: 0, startTick: 0, started: false,
-    hand: stage.hand, won: 0, score: 0, dropped: 0, events: [],
+    hand: stage.hand, won: 0, score: 0, dropped: 0, events: [], feverMeter: 0, feverUntil: -1,
     lastDrop: -1e9, lastWin: -1e9, limit, over: false, overReason: '',
   };
 
@@ -186,7 +188,7 @@ export function introStep(sim) {
   if (sim.tick >= sim.introTicks) {
     sim.started = true;
     sim.startTick = sim.tick;
-    sim.won = 0; sim.score = 0; sim.events = [];
+    sim.won = 0; sim.score = 0; sim.events = []; sim.feverMeter = 0; sim.feverUntil = -1;
     return true;
   }
   return false;
@@ -196,6 +198,8 @@ export function buildIntro(sim) { while (!introStep(sim)) {} }
 
 // 開始からの刻み
 export function playTick(sim) { return sim.tick - sim.startTick; }
+// CHANCE の刻み（制限時間の半分）
+export function chanceTick(sim) { return sim.limit >> 1; }
 
 export function canDrop(sim) {
   return sim.started && !sim.over && sim.hand > 0 &&
@@ -220,6 +224,12 @@ export function step(sim) {
     sim.world.step();
   }
   sim.tick++;
+  if (sim.started && playTick(sim) === chanceTick(sim)) {
+    for (let i = 0; i < CFG.chanceCoins; i++) {
+      const col = i % 4, row = (i / 4) | 0;
+      sim.addCoin(-9 + col * 6 + (row % 2) * 3 - 1.5, 9 + row * 1.2, -9 + row * 3.5, tiltQuat(0.06 * (col - 1.5), 0.04 * (row - 1)), true);
+    }
+  }
   for (const c of sim.coins) {
     if (!c.alive) continue;
     const p = c.body.translation();
@@ -228,8 +238,11 @@ export function step(sim) {
       sim.world.removeRigidBody(c.body);
       c.body = null;
       if (sim.started && p.z > CFG.field.front) {
-        sim.won++; sim.score += c.value; sim.hand++; sim.lastWin = sim.tick;
-        sim.events.push({ tick: sim.tick, kind: c.kind, value: c.value, x: p.x });   // 演出用（結果には関わらない）
+        const fever = sim.tick < sim.feverUntil, mult = fever ? 2 : 1;
+        sim.won++; sim.score += c.value * mult; sim.hand++; sim.lastWin = sim.tick;
+        let feverStart = false;
+        if (!fever && ++sim.feverMeter >= CFG.feverNeed) { sim.feverMeter = 0; sim.feverUntil = sim.tick + CFG.feverTicks; feverStart = true; }
+        sim.events.push({ tick: sim.tick, kind: c.kind, value: c.value * mult, x: p.x, fever, feverStart });   // 演出用（結果には関わらない）
       }
       else if (p.z <= CFG.field.front) sim.lost = (sim.lost || 0) + 1;   // 床や壁を抜けて消えた（あってはならない）
     }
@@ -268,7 +281,7 @@ export function hashSim(sim) {
     buf[i++] = q.x; buf[i++] = q.y; buf[i++] = q.z; buf[i++] = q.w;
     buf[i++] = v.x; buf[i++] = v.y; buf[i++] = v.z;
   }
-  buf[i++] = sim.tick; buf[i++] = sim.won; buf[i++] = sim.hand; buf[i++] = sim.dropped; buf[i++] = sim.score;
+  buf[i++] = sim.tick; buf[i++] = sim.won; buf[i++] = sim.hand; buf[i++] = sim.dropped; buf[i++] = sim.score;   // FEVER は score に表れる
   const u8 = new Uint8Array(buf.buffer);
   let h = 0x811c9dc5;
   for (let j = 0; j < u8.length; j++) { h ^= u8[j]; h = Math.imul(h, 0x01000193) >>> 0; }
@@ -293,7 +306,7 @@ export function restoreSim(R, stage, snap) {
   const sim = {
     R, world, stage, keys, coins,
     tick: snap.tick, startTick: snap.tick, started: true, introTicks: snap.introTicks,
-    hand: stage.hand, won: 0, score: 0, dropped: 0, events: [], lost: snap.lost,
+    hand: stage.hand, won: 0, score: 0, dropped: 0, events: [], lost: snap.lost, feverMeter: 0, feverUntil: -1,
     lastDrop: -1e9, lastWin: -1e9, limit: stage.time * CFG.hz, over: false, overReason: '',
     specials: [], waves: [],
   };

@@ -110,6 +110,10 @@ export function createFX({ scene, camera, coinGeo, F, C, sfx, SHADOW }) {
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => banner.className = '', ms);
   }
+  const countEl = document.createElement('div');
+  countEl.id = 'countdown';
+  document.body.append(countEl);
+  function count(n) { countEl.className = ''; void countEl.offsetWidth; countEl.textContent = n; countEl.className = 'on'; }
   const comboEl = document.createElement('div');
   comboEl.id = 'combo';
   document.body.append(comboEl);
@@ -167,7 +171,7 @@ export function createFX({ scene, camera, coinGeo, F, C, sfx, SHADOW }) {
   }
 
   return {
-    sparks, shower, say, onWin, update, trayCoin, pts, life,
+    sparks, shower, say, count, onWin, update, trayCoin, pts, life,
     get timeScale() { return performance.now() < slowUntil ? 0.4 : 1; },
     get combo() { return combo; },
     reset() {
