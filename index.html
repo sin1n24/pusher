@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>PHYSICAL PUSHER フィジカルプッシャー</title>
-<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icon.svg?v=2" type="image/svg+xml">
 <meta name="description" content="物理演算のコインプッシャー。幅の違う鍵が別々のリズムで押し出す「鍵盤プッシャー」。遊んだ手順は URL で共有・再生できる。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="PHYSICAL PUSHER フィジカルプッシャー">
@@ -159,6 +159,9 @@
   .setRow input[type=range]{flex:1;accent-color:#e2bd57}
   .setRow input:not([type]){flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1px solid #8a6a22;background:#0c0406;color:#f4ede0;font:inherit;user-select:text}
   .setRow button{margin:0 4px 0 0}
+  .rules{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0;font-size:14px}
+  .rules dt{font-weight:800;color:#f6dc8c;letter-spacing:.05em}
+  .rules dd{margin:0}
   .tut{padding-left:1.3em;margin:6px 0 14px}
   .tut li{margin:8px 0}
   .tut .dim{display:block}
@@ -194,6 +197,6 @@
 <div id="tools"><button id="bSet" title="設定">⚙</button><button id="bMute" title="音">🔈</button><button id="bPause" title="一時停止" style="display:none">❚❚</button></div>
 <div id="ver"></div>
 <div id="card" class="card"></div>
-<script type="module" src="main.js?v=46"></script>
+<script type="module" src="main.js?v=47"></script>
 </body>
 </html>

@@ -545,26 +545,39 @@ function introDone(save = true) {
         $('bStart').onclick = beginPlay;
         $('bWatch').onclick = () => { card(false); rp = author.rp; state = 'replay'; msg(T('作者のプレイを再生中（タップで早送り）', "Replaying the author's play (tap for fast-forward)")); };
       });
-  } else {
-    state = 'ready';
-    const bi = STAGES[builtinIdx];
-    const head = bi ? `<div class="stHead"><small>STAGE ${builtinIdx + 1}</small><h2>${stName(builtinIdx)}</h2></div><p class="dim">${T(bi.note, bi.noteEn)}</p>`
-      : `<img class="logo" src="assets/logo.svg" alt="PHYSICAL PUSHER">${lang === 'ja' ? '<div class="dim" style="text-align:center;margin-bottom:8px">フィジカルプッシャー</div>' : ''}`;
-    const th = medalTh(), best = M.getBest(stageIdStr, S.SIM_VER);
-    card(`${head}
-      ${th ? `<div class="goals">${[0, 1, 2].map((n, i) => `<span><i class="md ${['bronze', 'silver', 'gold'][i]}"></i>${th[i]}</span>`).join('')}<span class="dim">${T('ベスト', 'Best')} ${best ?? '-'}</span></div>` : ''}
-      <p>${T('押した位置にコインを落とす。押したままなら落とし続ける。手前に落ちたコインは獲得、手持ちに戻ってまた投げられる。', 'Press to drop a coin there; hold to keep dropping. Coins pushed off the front are yours and go back to your hand.')}</p>
-      <p>${T('鍵の形をした押し出し板は、1枚ずつ別々のリズムで動く。そろって押す瞬間を読もう。', 'Each key-shaped pusher moves to its own rhythm. Read the moment they push together.')}</p>
-      <p class="dim"><b style="color:#f6dc8c">FEVER</b> ${T(`${C.feverNeed} 枚取ると ${C.feverTicks / C.hz} 秒間 獲得2倍。`, `Win ${C.feverNeed} coins for ${C.feverTicks / C.hz} s of double points.`)} <b style="color:#f6dc8c">CHANCE</b> ${T('時間の半分でコインが降る。', 'Coins rain down at half time.')}</p>
-      <p class="dim">${specialsText()}${T(`制限 ${stage.time} 秒 ／ 手持ち ${stage.hand} 枚。手持ちが尽きて3秒たつか、時間切れで終わり。`, `${stage.time} s / ${stage.hand} coins in hand. Ends 3 s after your hand runs out, or when time is up.`)}</p>
-      ${author ? `<p>${T('目標：作者記録', "Goal: the author's record")} <b>${author.score}</b> ${T('枚分', 'coins')}</p>` : ''}
-      ${fromEditor ? `<p class="ok">${T('試しに遊ぶ：最後まで遊ぶと、このプレイを作者記録として公開できます。', "Test play: finish the game to publish this play as the author's record.")}</p>` : ''}
-      <button class="main" id="bStart">${T('はじめる', 'Start')}</button>${fromEditor ? `<button id="bEdit">${T('エディタに戻る', 'Back to editor')}</button>` : `${bi ? `<button id="bSel">${T('ステージ選択', 'Stages')}</button>` : ''}<button id="bEdit">${T('このステージを元に作る', 'Remix this stage')}</button>`}`, () => {
-        $('bStart').onclick = beginPlay;
-        $('bEdit').onclick = () => go(`e=${stageCode}`);
-        if ($('bSel')) $('bSel').onclick = showSelect;
-      });
-  }
+  } else showReady();
+}
+
+// 始める前のカード：遊ぶのに要ることだけ。ステージの解説は「説明」の中へ
+function showReady() {
+  state = 'ready';
+  const bi = STAGES[builtinIdx];
+  const head = bi ? `<div class="stHead"><small>STAGE ${builtinIdx + 1}</small><h2>${stName(builtinIdx)}</h2></div>`
+    : `<img class="logo" src="assets/logo.svg" alt="PHYSICAL PUSHER">${lang === 'ja' ? '<div class="dim" style="text-align:center;margin-bottom:8px">フィジカルプッシャー</div>' : ''}`;
+  const th = medalTh(), best = M.getBest(stageIdStr, S.SIM_VER);
+  card(`${head}
+    ${th ? `<div class="goals">${[0, 1, 2].map(i => `<span><i class="md ${['bronze', 'silver', 'gold'][i]}"></i>${th[i]}</span>`).join('')}<span class="dim">${T('ベスト', 'Best')} ${best ?? '-'}</span></div>
+    <p class="dim" style="margin-top:-4px">${T('獲得した枚数でメダル', 'Medals by coins won')}</p>` : ''}
+    ${author ? `<p>${T('目標：作者記録', "Goal: the author's record")} <b>${author.score}</b> ${T('枚分', 'coins')}</p>` : ''}
+    <dl class="rules">
+      <dt>FEVER</dt><dd>${T(`${C.feverNeed} 枚取ると ${C.feverTicks / C.hz} 秒間 獲得2倍`, `Win ${C.feverNeed} for ${C.feverTicks / C.hz} s of double points`)}</dd>
+      <dt>CHANCE</dt><dd>${T('時間の半分で、光った場所にコインが降る', 'At half time, coins rain on the glowing spot')}</dd>
+    </dl>
+    <p class="dim">${T(`${stage.time} 秒 ／ 手持ち ${stage.hand} 枚`, `${stage.time} s / ${stage.hand} coins`)}</p>
+    ${fromEditor ? `<p class="ok">${T('最後まで遊ぶと、このプレイを作者記録として公開できます。', "Finish to publish this play as the author's record.")}</p>` : ''}
+    <button class="main" id="bStart">${T('はじめる', 'Start')}</button><button id="bInfo">${T('ステージの説明', 'About this stage')}</button>${fromEditor ? `<button id="bEdit">${T('エディタに戻る', 'Back to editor')}</button>` : `${bi ? `<button id="bSel">${T('ステージ選択', 'Stages')}</button>` : ''}<button id="bEdit">${T('このステージを元に作る', 'Remix this stage')}</button>`}`, () => {
+      $('bStart').onclick = beginPlay;
+      $('bInfo').onclick = showStageInfo;
+      $('bEdit').onclick = () => go(`e=${stageCode}`);
+      if ($('bSel')) $('bSel').onclick = showSelect;
+    });
+}
+function showStageInfo() {
+  const bi = STAGES[builtinIdx];
+  card(`<h2>${bi ? stName(builtinIdx) : T('ステージの説明', 'About this stage')}</h2>
+    ${bi ? `<p>${T(bi.note, bi.noteEn)}</p>` : ''}
+    <p class="dim">${specialsText()}${T('手前に落ちたコインは獲得、手持ちに戻る。手持ちが尽きて3秒たつか、時間切れで終わり。', 'Coins pushed off the front are won and return to your hand. Ends 3 s after your hand runs out, or at time up.')}</p>
+    <button class="main" id="bInfoOk">${T('もどる', 'Back')}</button>`, () => $('bInfoOk').onclick = showReady);
 }
 
 // ステージ名（英語版は nameEn）
@@ -577,10 +590,12 @@ function medalTh() {
   return null;
 }
 
-// はじめて遊ぶ人には、始める前に1度だけ操作を見せる
+// すぐ始める。はじめての人にだけ、最初の1枚を落とすまで1行のヒント
+let firstHint = false;
 function beginPlay() {
-  if (M.tutorialSeen()) return startCountdown();
-  showTutorial(() => { M.markTutorial(); startCountdown(); });
+  firstHint = !M.tutorialSeen();
+  if (firstHint) { M.markTutorial(); msg(T('押した所にコインが落ちる（押したままで落とし続ける）', 'Press to drop a coin there (hold to keep dropping)')); }
+  startCountdown();
 }
 function showTutorial(done) {
   card(`<h2>${T('あそびかた', 'How to play')}</h2>
@@ -773,7 +788,7 @@ function frame(now) {
       const t = S.playTick(sim);
       if (state === 'play' && holding && pending === null && S.canDrop(sim)) pending = aimXi;
       if (state === 'play' && pending !== null) {
-        if (S.drop(sim, pending)) { inputs.push([t, pending]); sfx.drop(S.dropX(pending)); FX.sparks(S.dropX(pending), C.dropY, C.dropZ, 6, 'white', 3, 1, 0.3); }
+        if (S.drop(sim, pending)) { if (firstHint) { firstHint = false; msg(''); } inputs.push([t, pending]); sfx.drop(S.dropX(pending)); FX.sparks(S.dropX(pending), C.dropY, C.dropZ, 6, 'white', 3, 1, 0.3); }
         pending = null;
       }
       if (state === 'replay') while (rpK < rp.inputs.length && rp.inputs[rpK][0] === t) { S.drop(sim, rp.inputs[rpK][1]); rpK++; }
