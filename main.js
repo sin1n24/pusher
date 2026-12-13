@@ -919,7 +919,8 @@ function showResult() {
       ${shareBlock(url, text)}
       <button id="bEdit">${T('このステージを元に作る', 'Remix this stage')}</button>
     </details>
-    <p class="dim">${T('照合コード', 'Check code')} ${h}</p>`, () => {
+    <p class="dim">${T('照合コード', 'Check code')} ${h}</p>
+    ${relatedHtml()}`, () => {
       wireShare(url, text);
       $('bAgain').onclick = () => newSim();
       $('bEdit').onclick = () => go(`e=${stageCode}`);
@@ -928,6 +929,18 @@ function showResult() {
       M.rankPing().then(ok => { if (ok && sim.score > 0) rankForm(h); });
       countUp(sim.score, () => { if (author && sim.score > author.score) { FX.say('YOU WIN!', 'big', 1500); FX.shower(160, 'gold'); sfx.fanfare(); } });
     });
+}
+
+// 関連商品（投扇興・ブログと同じ Amazon アソシエイト sin1n24-22。内容に合わせて手で選んだ3件。ランダム選出はしない）
+const RELATED = [
+  ['B0CGD5KQBR', '61DAJrt4+OL', 'コイン落としゲーム（卓上プッシャー）', 'Tabletop coin pusher toy'],
+  ['B0HB4LLNJL', '7187nJUuqRL', 'Mould King コインプッシャー 組み立てセット', 'Mould King coin pusher building kit'],
+  ['4862464947', '81p5863M--L', 'ゲームを動かす数学・物理 R', 'Math & physics that move games (JP book)'],
+];
+function relatedHtml() {
+  return `<section class="related"><h3>${T('関連商品', 'RELATED')}</h3><ul>${RELATED.map(([a, img, ja, en]) =>
+    `<li><a href="https://www.amazon.co.jp/dp/${a}/?tag=sin1n24-22" target="_blank" rel="noopener noreferrer sponsored"><img src="https://m.media-amazon.com/images/I/${img}._AC_UL320_.jpg" alt="" loading="lazy" decoding="async"><span>${T(ja, en)}</span></a></li>`).join('')}</ul>
+    <p>${T("Amazonアソシエイトとして、sin1's studioは適格販売により収入を得ています。", "As an Amazon Associate, sin1's studio earns from qualifying purchases.")}</p></section>`;
 }
 
 // エディタから試しに遊んだ結果：このプレイを作者記録としてステージと一緒に公開する

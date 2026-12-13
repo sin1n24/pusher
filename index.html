@@ -159,6 +159,14 @@
   .setRow input[type=range]{flex:1;accent-color:#e2bd57}
   .setRow input:not([type]){flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1px solid #8a6a22;background:#0c0406;color:#f4ede0;font:inherit;user-select:text}
   .setRow button{margin:0 4px 0 0}
+  .related{margin-top:14px;border-top:1px solid #6a4e1866;padding-top:10px}
+  .related h3{margin:0 0 6px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.4em;text-align:center;color:#c9a24a}
+  .related ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .related a{display:flex;flex-direction:column;gap:4px;height:100%;padding:5px;border:1px solid #9a7a2a88;border-radius:6px;background:#ffffff0a;color:#f4ede0;text-decoration:none}
+  .related a:active{transform:scale(.96)}
+  .related img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:3px}
+  .related span{font-size:10px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .related p{font-size:9px;opacity:.55;text-align:center;margin:6px 0 0}
   .rules{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0;font-size:14px}
   .rules dt{font-weight:800;color:#f6dc8c;letter-spacing:.05em}
   .rules dd{margin:0}
@@ -197,6 +205,6 @@
 <div id="tools"><button id="bSet" title="設定">⚙</button><button id="bMute" title="音">🔈</button><button id="bPause" title="一時停止" style="display:none">❚❚</button></div>
 <div id="ver"></div>
 <div id="card" class="card"></div>
-<script type="module" src="main.js?v=47"></script>
+<script type="module" src="main.js?v=48"></script>
 </body>
 </html>
