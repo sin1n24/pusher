@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PHYSICAL PUSHER フィジカルプッシャー</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<meta name="description" content="物理演算のコインプッシャー。幅の違う鍵が別々のリズムで押し出す「鍵盤プッシャー」。遊んだ手順は URL で共有・再生できる。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PHYSICAL PUSHER フィジカルプッシャー">
+<meta property="og:description" content="物理演算のコインプッシャー。鍵盤プッシャーのリズムを読んで落とす。プレイは URL で共有・再生できる。">
+<meta property="og:url" content="https://sin1.studio/pusher/">
+<meta property="og:image" content="https://sin1.studio/pusher/assets/ogp.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2a0a12">
+<style>
+  html,body{margin:0;height:100%;background:#15171a;color:#e8e6e1;font:15px/1.6 system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+  canvas{display:block}
+  #hud{position:fixed;top:8px;left:10px;right:10px;display:flex;gap:16px;align-items:baseline;pointer-events:none}
+  #hud b{font-size:24px}
+  #timebar{position:fixed;top:0;left:0;height:3px;background:#d9b44a;width:0}
+  #ver{position:fixed;right:8px;bottom:6px;font-size:11px;opacity:.5;z-index:2}
+  .card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88vw,420px);background:#1d2024f2;border:1px solid #4a4f57;border-radius:10px;padding:18px 20px;display:none;max-height:86vh;overflow:auto}
+  .card.on{display:block}
+  .card .logo{display:block;width:100%;max-width:340px;margin:0 auto 2px}
+  .card h1{margin:0 0 4px;font-size:22px}
+  .card h2{margin:0 0 8px;font-size:18px}
+  .big{font-size:44px;font-weight:700;line-height:1.1}
+  .dim{opacity:.7;font-size:13px}
+  .ok{color:#7fd17f}.ng{color:#ff7a7a}
+  button{font:inherit;background:#2b2f35;color:#e8e6e1;border:1px solid #4a4f57;border-radius:6px;padding:9px 14px;margin:4px 6px 0 0}
+  button.main{background:#d9b44a;color:#15171a;border-color:#d9b44a;font-weight:700}
+  textarea{width:100%;box-sizing:border-box;background:#111;color:#e8e6e1;border:1px solid #4a4f57;border-radius:6px;font:12px ui-monospace,monospace;height:5.5em;margin-top:6px;user-select:text}
+  #msg{position:fixed;bottom:16%;left:0;right:0;text-align:center;font-size:17px;pointer-events:none;text-shadow:0 1px 4px #000}
+  #tools{position:fixed;top:6px;right:8px;display:flex;gap:4px;z-index:2}
+  #tools button{margin:0;padding:4px 10px;background:#2b2f35cc}
+  #bTune{position:fixed;left:8px;bottom:6px;z-index:2;padding:4px 10px}
+  .pop{position:fixed;transform:translate(-50%,-50%);font-weight:800;font-size:20px;color:#ffd36a;text-shadow:0 2px 6px #000;pointer-events:none;animation:pop .9s ease-out forwards}
+  .pop.silver{color:#e8eef5}
+  .pop.rain{font-size:30px;background:linear-gradient(90deg,#ff6b6b,#ffd36a,#6bffb0,#6bc8ff,#c86bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  /* エディタ：縦長は下半分、横長は右側 */
+  #edPanel{display:none;position:fixed;left:0;right:0;bottom:0;height:52vh;overflow:auto;background:#1a1d21f4;border-top:1px solid #4a4f57;padding:8px 12px 40px;box-sizing:border-box;touch-action:pan-y;z-index:2}
+  body.editing #edPanel{display:block}
+  body.editing #hud,body.editing #timebar,body.editing #msg,body.editing #bPause{display:none}
+  @media (min-aspect-ratio:1/1){#edPanel{left:auto;top:0;height:auto;width:min(380px,40vw);border-top:0;border-left:1px solid #4a4f57}}
+  #edPanel h3{font-size:14px;margin:14px 0 4px;border-bottom:1px solid #333a42;padding-bottom:2px}
+  .edHead{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;position:sticky;top:-8px;background:#1a1d21;padding:4px 0;z-index:1}
+  .edHead button{margin-top:0}
+  .edNote{margin:4px 0}
+  .edRow{display:grid;grid-template-columns:7em 1fr 4.6em;align-items:center;gap:8px;margin:2px 0}
+  .edRow input[type=range]{width:100%;accent-color:#d9b44a}
+  .edRow output{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+  .edKey{border:1px solid #333a42;border-radius:6px;padding:4px 8px;margin:6px 0}
+  .edKey.on{border-color:#d9b44a;background:#d9b44a14}
+  .edKeyHead{display:flex;justify-content:space-between;align-items:center}
+  .edKeyHead button{padding:3px 8px;font-size:13px}
+  #edPanel button[disabled]{opacity:.35}
+  #edPanel #edErr{margin:0;font-size:13px}
+  @keyframes pop{0%{opacity:0;margin-top:0}15%{opacity:1}100%{opacity:0;margin-top:-60px}}
+
+  /* カジノ風の表示：払い出し計のような数字、看板の文字 */
+  #hud b{display:inline-block;min-width:2.2em;padding:1px 7px;margin-left:4px;border-radius:5px;background:linear-gradient(#1a0508,#2a0a10);border:1px solid #7a5a1c;color:#ffd36a;font-family:ui-monospace,Consolas,monospace;text-align:right;text-shadow:0 0 6px rgba(255,190,70,.7);box-shadow:inset 0 1px 4px #000}
+  #hud b.bump{animation:bump .28s ease-out}
+  @keyframes bump{0%{transform:scale(1.35);color:#fff}100%{transform:scale(1)}}
+  #time.hurry{color:#ff5a5a;font-weight:800;animation:hurry .5s ease-in-out infinite alternate}
+  @keyframes hurry{from{transform:scale(1)}to{transform:scale(1.18)}}
+  #scoreNum{display:inline-block;color:#ffd36a;text-shadow:0 0 14px rgba(255,190,70,.6)}
+  #scoreNum.bump{animation:bump .4s ease-out}
+  #banner{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;z-index:20;white-space:nowrap;
+    font:900 clamp(44px,12vw,110px)/1 "Arial Black",Impact,system-ui,sans-serif;letter-spacing:.04em;font-style:italic;
+    background:linear-gradient(#fff6c9,#ffd24a 45%,#c7861c 55%,#ffe58a);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 2px #5a2a00) drop-shadow(0 4px 0 #6a1010) drop-shadow(0 0 18px rgba(255,170,40,.6))}
+  #banner.on{animation:banner var(--d,.9s) cubic-bezier(.2,1.4,.4,1) forwards}
+  #banner.ready{font-size:clamp(36px,9vw,80px)}
+  #banner.jackpot{--d:1.8s;background:linear-gradient(90deg,#ff5a5a,#ffb84a,#ffe85a,#5aff9a,#5ac8ff,#b45aff,#ff5a5a);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:banner 1.8s cubic-bezier(.2,1.4,.4,1) forwards,rainbowText .6s linear infinite}
+  #banner.big,#banner.timeup,#banner.finish{--d:1.3s}
+  #banner.timeup{background:linear-gradient(#fff,#ff8a8a 45%,#c01a1a 55%,#ffb0b0);-webkit-background-clip:text;background-clip:text}
+  @keyframes banner{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}30%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.05)}}
+  @keyframes rainbowText{to{background-position:200% 0}}
+  #combo{position:fixed;right:18px;top:58px;opacity:0;pointer-events:none;z-index:15;font:900 34px/1 "Arial Black",Impact,sans-serif;font-style:italic;color:#ffd36a;text-shadow:0 3px 0 #6a1010,0 0 12px rgba(255,170,40,.7)}
+  #combo.on{animation:combo .9s ease-out forwards}
+  #combo.hot{color:#ff7a4a;font-size:44px}
+  @keyframes combo{0%{opacity:0;transform:scale(1.8)}15%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0}}
+  #flash{position:fixed;inset:0;pointer-events:none;z-index:14;opacity:0}
+  #flash.on.rainbow{background:linear-gradient(115deg,rgba(255,80,80,.35),rgba(255,220,80,.35),rgba(80,255,160,.35),rgba(80,180,255,.35),rgba(190,80,255,.35));background-size:300% 100%;animation:flash 1.2s ease-out forwards}
+  @keyframes flash{0%{opacity:0;background-position:0 0}12%{opacity:1}100%{opacity:0;background-position:300% 0}}
+  #fever{position:fixed;left:12px;top:52px;width:150px;height:14px;border-radius:7px;background:#1a0508;border:1px solid #7a5a1c;overflow:hidden;box-shadow:inset 0 1px 3px #000}
+  #fever i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#b8862c,#ffd36a);transition:width .15s}
+  #fever span{position:absolute;inset:0;text-align:center;font:800 10px/14px system-ui,sans-serif;letter-spacing:.2em;color:#fff;text-shadow:0 1px 2px #000}
+  #fever.on{border-color:#fff;box-shadow:0 0 12px rgba(255,200,90,.8)}
+  #fever.on i{background:linear-gradient(90deg,#ff5a5a,#ffb84a,#ffe85a,#5aff9a,#5ac8ff,#b45aff);background-size:200% 100%;animation:rainbowText .5s linear infinite}
+  body.editing #fever{display:none}
+  body.fever #hud b{color:#fff;border-color:#ffd36a;box-shadow:0 0 10px rgba(255,200,90,.7),inset 0 1px 4px #000}
+  #banner.fever{--d:1.6s;background:linear-gradient(90deg,#ff5a5a,#ffb84a,#ffe85a,#5aff9a,#5ac8ff,#b45aff,#ff5a5a);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:banner 1.6s cubic-bezier(.2,1.4,.4,1) forwards,rainbowText .5s linear infinite}
+  .pop.fever{color:#fff;font-size:26px;text-shadow:0 0 8px #ffb84a,0 2px 6px #000}
+  #time.warn{color:#ffb84a;font-weight:800;animation:hurry 1s ease-in-out infinite alternate}
+  #banner.warn{--d:1.3s;font-size:clamp(34px,8vw,72px);background:linear-gradient(#fff,#ffd08a 45%,#d0601a 55%,#ffe0a0);-webkit-background-clip:text;background-clip:text}
+  #countdown{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);opacity:0;pointer-events:none;z-index:12;font:900 clamp(120px,34vw,260px)/1 "Arial Black",Impact,sans-serif;color:rgba(255,90,90,.85);text-shadow:0 0 30px rgba(255,40,40,.6)}
+  #countdown.on{animation:cd .95s ease-out forwards}
+  @keyframes cd{0%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}15%{opacity:.9;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(.85)}}
+
+  /* ===== UI 意匠（ワインレッド×金。ロゴと看板に合わせる） ===== */
+  :root{--gold:#e2bd57;--gold2:#f6dc8c;--wine:#2a0a12;--ink:#f4ede0}
+  html,body{background:#0c0607;color:var(--ink)}
+  #hud{top:10px;left:10px;right:auto;display:block;padding:7px 9px 8px;border-radius:12px;background:linear-gradient(#2c0b13ee,#14060aee);border:1px solid #8a6a22;box-shadow:0 0 0 1px #000,0 6px 18px #0009,inset 0 1px 0 #ffffff14}
+  #hud .meters{display:flex;gap:6px}
+  #hud .m{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:54px}
+  #hud small{font:800 9px/1 system-ui,sans-serif;letter-spacing:.22em;color:#c9a24a;margin:0 0 3px 2px}
+  #hud b{margin:0;font-size:22px;line-height:1.15;min-width:0;padding:2px 8px}
+  #hud .mt b{min-width:2.4em}
+  #hud #timebar{position:absolute;left:3px;right:3px;bottom:2px;top:auto;height:2px;width:auto;background:var(--gold);border-radius:1px;transform-origin:left;transition:transform .2s linear}
+  #goalM:not(.on){display:none}
+  #fever{position:relative;left:auto;top:auto;width:auto;margin-top:7px;height:13px}
+  #time.warn,#time.hurry{font-weight:inherit}
+  #time.warn{color:#ffb84a}
+  #time.hurry{color:#ff6a5a;text-shadow:0 0 8px rgba(255,60,40,.8)}
+  #tools{top:10px;right:10px;gap:8px}
+  #tools button,#bTune{width:40px;height:40px;padding:0;border-radius:50%;background:radial-gradient(circle at 50% 35%,#3a121b,#14060a);border:1px solid #8a6a22;box-shadow:0 0 0 1px #000,0 4px 10px #0008;color:var(--gold2);font-size:16px}
+  #bTune{width:auto;border-radius:20px;padding:0 14px;height:34px;left:10px;bottom:10px;font-size:13px}
+  #ver{opacity:.45}
+  .card{width:min(90vw,440px);padding:22px 22px 18px;border-radius:16px;background:radial-gradient(120% 90% at 50% 0%,#3a0e18f5,#14060af5 70%);border:1px solid #9a7a2a;box-shadow:0 0 0 1px #000,0 0 0 5px #2a0a12,0 0 0 6px #6a4e18,0 20px 50px #000c;text-align:left}
+  .card h2{font:900 20px/1.2 system-ui,sans-serif;letter-spacing:.06em;margin:0 0 12px;background:linear-gradient(#fff3c4,#e2bd57 60%,#b8862c);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .card p{margin:8px 0}
+  .card .dim{color:#d8c9b0;opacity:.75}
+  .big{font-size:52px}
+  button{border-radius:999px;padding:10px 18px;margin:6px 6px 0 0;background:transparent;color:var(--ink);border:1px solid #8a6a22;font-weight:700;letter-spacing:.03em;transition:transform .08s,filter .15s}
+  button:hover{filter:brightness(1.2)}
+  button:active{transform:scale(.96)}
+  button.main{background:linear-gradient(#fbe7a2,#e2bd57 45%,#b8862c);color:#2a0a12;border:1px solid #fff0b8;box-shadow:0 3px 0 #6a4810,0 6px 14px #0008,inset 0 1px 0 #fff8}
+  button.main:active{transform:translateY(2px);box-shadow:0 1px 0 #6a4810,0 3px 8px #0008}
+  textarea{background:#0c0406;border-color:#5a3a1a;border-radius:10px;color:#e8dcc8}
+  #msg{font-weight:700;letter-spacing:.04em}
+  #edPanel{background:linear-gradient(#22080ef6,#12050af6);border-color:#6a4e18}
+  .edHead{background:#22080e}
+  #edPanel h3{color:#e2bd57;border-color:#4a2a18;letter-spacing:.1em}
+  .edKey{border-color:#4a2a18}
+  /* タイトル・選択・メダル・ランキング */
+  .titleBtns{display:grid;gap:8px;max-width:280px;margin:0 auto}
+  .titleBtns button{margin:0;width:100%}
+  button.big2{font-size:20px;padding:14px}
+  .stHead small{font:800 11px/1 system-ui;letter-spacing:.3em;color:#c9a24a}
+  .stHead h2{margin:4px 0 6px;font-size:26px}
+  .goals{display:flex;gap:14px;align-items:center;margin:8px 0;font-weight:800}
+  .goals span{display:flex;align-items:center;gap:5px}
+  .md{display:inline-block;width:14px;height:14px;border-radius:50%;margin:0 2px;vertical-align:middle;box-shadow:inset 0 -2px 3px #0006,0 0 0 1px #0008}
+  .md.bronze{background:radial-gradient(circle at 35% 30%,#ffd1a0,#b8692e)}
+  .md.silver{background:radial-gradient(circle at 35% 30%,#ffffff,#9aa4ae)}
+  .md.gold{background:radial-gradient(circle at 35% 30%,#fff3b0,#d49a1c);box-shadow:inset 0 -2px 3px #0006,0 0 8px #ffcc4a88}
+  .md.none{background:#2a1418;box-shadow:inset 0 1px 3px #000}
+  .medals.lg .md{width:26px;height:26px;margin:0 3px}
+  .stList{display:grid;gap:6px}
+  .stRow{display:grid;grid-template-columns:2em 1fr auto 3.2em;align-items:center;gap:8px;margin:0;border-radius:12px;text-align:left;padding:10px 12px}
+  .stRow .no{font:900 18px/1 system-ui;color:#c9a24a}
+  .stRow .bs{text-align:right;font-family:ui-monospace,Consolas,monospace;color:#ffd36a}
+  .resLine{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0}
+  .newBest{font-weight:900;color:#fff3b0;text-shadow:0 0 10px #ffb84a;animation:hurry .6s ease-in-out infinite alternate}
+  .setRow{display:flex;align-items:center;gap:10px;margin:10px 0}
+  .setRow>span:first-child{width:4em}
+  .setRow input[type=range]{flex:1;accent-color:#e2bd57}
+  .setRow input:not([type]){flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1px solid #8a6a22;background:#0c0406;color:#f4ede0;font:inherit;user-select:text}
+  .setRow button{margin:0 4px 0 0}
+  .tut{padding-left:1.3em;margin:6px 0 14px}
+  .tut li{margin:8px 0}
+  .tut .dim{display:block}
+  .tabs{display:flex;gap:4px;margin:0 0 8px}
+  .tabs button{margin:0;padding:6px 12px}
+  .rk{list-style:none;padding:0;margin:0}
+  .rk li{display:grid;grid-template-columns:2em 1fr 3.5em 3.5em;gap:6px;align-items:center;padding:6px 4px;border-bottom:1px solid #3a1a20}
+  .rk .rn{font-weight:900;color:#c9a24a}
+  .rk .rnm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rk .rs{text-align:right;font-family:ui-monospace,Consolas,monospace;color:#ffd36a}
+  .rk .rp{color:#f6dc8c;font-size:13px;text-align:right}
+  details.share{margin-top:12px;border-top:1px solid #3a1a20;padding-top:8px}
+  details.share summary{cursor:pointer;color:#e2bd57;font-weight:700;list-style:none}
+  details.share summary::before{content:'▸ '}
+  details.share[open] summary::before{content:'▾ '}
+  #edPanel button{padding:6px 12px;font-size:13px;margin:3px 4px 0 0}
+  #edPanel .edHead button{padding:7px 12px}
+  #edPanel .edKey{background:#ffffff06;border-radius:10px}
+  #edPanel .edRow>span:first-child{font-size:13px;color:#e8dcc8}
+  #edPanel h3 .dim{font-weight:400;letter-spacing:0}
+  .card{position:fixed}
+  .langBtn{position:absolute;top:12px;right:12px;margin:0;padding:5px 12px;font-size:12px}
+  #hud{transition:opacity .3s}
+  body.idle #hud{opacity:0}
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="hud"><div class="meters"><div class="m"><small>COINS</small><b id="hand">-</b></div><div class="m"><small>WIN</small><b id="won">-</b></div><div class="m mt"><small>TIME</small><b id="time">-</b><i id="timebar"></i></div><div class="m" id="goalM"><small>TARGET</small><b id="goal"></b></div></div><div id="fever"><i id="feverBar"></i><span>FEVER</span></div></div>
+<div id="msg"></div>
+<div id="tools"><button id="bSet" title="設定">⚙</button><button id="bMute" title="音">🔈</button><button id="bPause" title="一時停止" style="display:none">❚❚</button></div>
+<div id="ver"></div>
+<div id="card" class="card"></div>
+<script type="module" src="main.js?v=43"></script>
+</body>
+</html>

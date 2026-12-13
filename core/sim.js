@@ -5,7 +5,7 @@
 // SIM_VER：同じ手順の結果を変える変更（物理・初期の山の作り方・部品の動き・量子化・終了条件・スコア）を
 // したら必ず上げる。上げる前に旧版の写しを残し、tools/check.mjs --update で基準を作り直す。
 
-export const SIM_VER = 's4';   // s4: FEVER（15枚獲得で8秒間 獲得2倍）・中盤の CHANCE（制限時間の半分でコイン12枚が降る）。s3: 虹コイン・コインタワー・角の丸い円柱・接触の固さ120。s2: 1刻み2分割・lengthUnit 3。s1・s2 は未公開
+export const SIM_VER = 's5';   // s5: コインの山（pile）・ボーナス穴（hole）・回転盤（disc）・CHANCE はひとかたまりで1か所に降る（chance 部品、無ければ一番短い鍵の前）。s4: FEVER（15枚獲得で8秒間 獲得2倍）・中盤の CHANCE（制限時間の半分でコイン12枚が降る）。s3: 虹コイン・コインタワー・角の丸い円柱・接触の固さ120。s2: 1刻み2分割・lengthUnit 3。s1・s2 は未公開
 
 export const CFG = {
   hz: 60,
@@ -22,7 +22,7 @@ export const CFG = {
   dropGap: 15,              // 投入の最小間隔（刻み）
   xSteps: 64,               // 投入位置の段階
   feverNeed: 15, feverTicks: 480,
-  chanceCoins: 12,   // CHANCE：制限時間のちょうど半分で、場の上からコインが降る（毎回同じ位置）   // FEVER：普通のコインと虹・タワーを合わせて15枚取ると、8秒間 獲得が2倍
+  chanceCoins: 12,   // CHANCE：制限時間のちょうど半分で、決まった1か所にコインがまとめて降る   // FEVER：普通のコインと虹・タワーを合わせて15枚取ると、8秒間 獲得が2倍
   dropXMin: -12, dropXMax: 12, dropY: 10, dropZ: -14,
   endIdle: 180,             // 手持ち0のまま、この刻みのあいだ獲得が無ければ終了
   windDown: 180,            // 時間切れの後、落ち着くまで見届ける刻み
@@ -60,6 +60,19 @@ export function dropX(i) {
   return CFG.dropXMin + (CFG.dropXMax - CFG.dropXMin) * i / (CFG.xSteps - 1);
 }
 
+// 決定的な sin（+ - * / と Math.floor だけ。端末ごとの Math.sin の差を避ける）
+const PI = 3.141592653589793, TAU = 6.283185307179586;
+export function dsin(x) {
+  x -= Math.floor(x / TAU) * TAU;
+  if (x > PI) x -= TAU;
+  if (x > PI / 2) x = PI - x; else if (x < -PI / 2) x = -PI - x;
+  const x2 = x * x;
+  return x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42 * (1 - x2 / 72 * (1 - x2 / 110 * (1 - x2 / 156))))));
+}
+export const dcos = x => dsin(x + PI / 2);
+// 回転盤の角度（ラジアン、刻みは小数も可）
+export function discAngle(p, tick) { return p.speed * tick / CFG.hz * PI / 180; }
+
 // 往復の動き：三角波を 3u^2-2u^3 でなめらかにする（0..1）
 function ease(tick, period, phase) {
   const t = ((tick + phase) % period) / period;
@@ -96,7 +109,7 @@ export function createSim(R, stage) {
 
   // 部品（stage.parts の順に作る：順序も結果に関わる）
   // 鍵盤プッシャー：押し出し板を幅の違う鍵に分け、鍵ごとに周期・位相をずらして動かす
-  const keys = [];
+  const keys = [], discs = [];
   for (const p of stage.parts) {
     if (p.type === 'keys' && keys.length === 0) {
       let x0 = -F.hx;
@@ -114,13 +127,18 @@ export function createSim(R, stage) {
       world.createCollider(R.ColliderDesc.cylinder(p.h / 20, p.r / 10).setFriction(0.3), b);
     } else if (p.type === 'block') {
       fixedBox(p.w / 20, p.h / 20, p.d / 20, p.x / 10, p.h / 20, p.z / 10);
+    } else if (p.type === 'disc') {
+      // 床にほぼ埋めた丸い円盤（上面は床から 0.9mm）。摩擦でコインを運ぶ
+      const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x / 10, 0.02, p.z / 10));
+      world.createCollider(R.ColliderDesc.roundCylinder(0.04, p.r / 10 - 0.03, 0.03).setFriction(0.9), body);
+      discs.push({ body, part: p });
     }
   }
 
   const coins = [];
   const limit = stage.time * C.hz;
   const sim = {
-    R, world, stage, keys, coins,
+    R, world, stage, keys, coins, discs, holes: stage.parts.filter(p => p.type === 'hole'),
     tick: 0, startTick: 0, started: false,
     hand: stage.hand, won: 0, score: 0, dropped: 0, events: [], feverMeter: 0, feverUntil: -1,
     lastDrop: -1e9, lastWin: -1e9, limit, over: false, overReason: '',
@@ -159,6 +177,36 @@ export function createSim(R, stage) {
       list.push([x + (rnd() - 0.5) * 0.8, C.rainY + rnd() * C.rainYJ, z + (rnd() - 0.5) * 0.8, (rnd() - 0.5), (rnd() - 0.5)]);
     }
     waves.push(list);
+  }
+  // コインの山：範囲の中の区画に順に積み上げ、各回の雨に分けて降らせる
+  let wi = 0;
+  for (const p of stage.parts) {
+    if (p.type !== 'pile') continue;
+    const cx = p.x / 10, cz = p.z / 10, hw = p.w / 20, hd = p.d / 20;
+    const nx = Math.max(1, Math.floor(p.w / 10 / 2.6)), nz = Math.max(1, Math.floor(p.d / 10 / 2.6));
+    const xs = [], zs = [];
+    for (let i = 0; i < nx; i++) xs.push(nx === 1 ? cx : cx - hw + 1.3 + (2 * hw - 2.6) * i / (nx - 1));
+    for (let i = 0; i < nz; i++) zs.push(nz === 1 ? cz : cz - hd + 1.3 + (2 * hd - 2.6) * i / (nz - 1));
+    const lim = C.field.hx - C.coinR - 0.1;
+    for (let k = 0; k < p.n; k++) {
+      const cell = k % (nx * nz), layer = (k / (nx * nz)) | 0;
+      const x = Math.max(-lim, Math.min(lim, xs[cell % nx] + (rnd() - 0.5) * 0.5));
+      const z = Math.max(-16, Math.min(C.field.front - 1.4, zs[(cell / nx) | 0] + (rnd() - 0.5) * 0.5));
+      waves[Math.min(waves.length - 1, wi % waves.length)].push([x, C.rainY + layer * 0.6 + rnd() * 0.4, z, (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.3]);
+      if (cell === nx * nz - 1) wi++;
+    }
+  }
+  // CHANCE の場所
+  const ch = stage.parts.find(p => p.type === 'chance');
+  if (ch) sim.chanceAt = [ch.x / 10, ch.z / 10];
+  else {
+    const ks = stage.parts.find(p => p.type === 'keys').keys;
+    let acc = -C.field.hx, best = -1, bx = 0;
+    for (const k of ks) {
+      const c = acc + k.w / 20; acc += k.w / 10;
+      if (best < 0 || k.stroke < best || (k.stroke === best && Math.abs(c) < Math.abs(bx))) { best = k.stroke; bx = c; }
+    }
+    sim.chanceAt = [Math.max(-10, Math.min(10, bx)), -2];
   }
   // 特別なコイン：雨が降り終わった時点で、決められた場所の上から落とす
   sim.specials = stage.parts.filter(p => p.type === 'rainbow');
@@ -221,18 +269,38 @@ export function step(sim) {
     for (const k of sim.keys) {
       k.body.setNextKinematicTranslation({ x: k.x, y: CFG.pusher.hy + 0.001, z: keyZ(k.key, sim.tick + i / n) });
     }
+    for (const d of sim.discs) {
+      const h = discAngle(d.part, sim.tick + i / n) / 2;
+      d.body.setNextKinematicRotation({ x: 0, y: dsin(h), z: 0, w: dcos(h) });
+    }
     sim.world.step();
   }
   sim.tick++;
   if (sim.started && playTick(sim) === chanceTick(sim)) {
+    const [ax, az] = sim.chanceAt;
     for (let i = 0; i < CFG.chanceCoins; i++) {
-      const col = i % 4, row = (i / 4) | 0;
-      sim.addCoin(-9 + col * 6 + (row % 2) * 3 - 1.5, 9 + row * 1.2, -9 + row * 3.5, tiltQuat(0.06 * (col - 1.5), 0.04 * (row - 1)), true);
+      const col = i % 3, row = (i / 3) | 0;
+      sim.addCoin(ax + (col - 1) * 2.7, 9 + row * 1.4, az + (row - 1.5) * 1.6, tiltQuat(0.05 * (col - 1), 0.04 * (row - 1.5)), true);
     }
   }
   for (const c of sim.coins) {
     if (!c.alive) continue;
     const p = c.body.translation();
+    // ボーナス穴：床に触れているコインの中心が穴に入ったら吸い込む（導入中は点にせず片付ける）
+    if (sim.holes.length && p.y < CFG.coinHH * 2 + 0.25) {
+      const h = sim.holes.find(h => { const dx = p.x - h.x / 10, dz = p.z - h.z / 10, rr = h.r / 10 - CFG.coinR * 0.4; return dx * dx + dz * dz < rr * rr; });
+      if (h) {
+        c.alive = false; sim.world.removeRigidBody(c.body); c.body = null;
+        if (sim.started) {
+          const fever = sim.tick < sim.feverUntil, mult = fever ? 2 : 1;
+          sim.won++; sim.score += c.value * h.mul * mult; sim.hand++; sim.lastWin = sim.tick;
+          let feverStart = false;
+          if (!fever && ++sim.feverMeter >= CFG.feverNeed) { sim.feverMeter = 0; sim.feverUntil = sim.tick + CFG.feverTicks; feverStart = true; }
+          sim.events.push({ tick: sim.tick, kind: c.kind, value: c.value * h.mul * mult, x: p.x, z: p.z, hole: h.mul, fever, feverStart });
+        }
+        continue;
+      }
+    }
     if (p.y < -3) {
       c.alive = false;
       sim.world.removeRigidBody(c.body);
@@ -295,7 +363,8 @@ export function snapshotSim(sim) {
     bytes: sim.world.takeSnapshot(),
     coins: sim.coins.map(c => ({ h: c.alive ? c.body.handle : -1, id: c.id, alive: c.alive, kind: c.kind, value: c.value })),
     keys: sim.keys.map(k => ({ h: k.body.handle, key: k.key, x: k.x, hw: k.hw })),
-    tick: sim.tick, introTicks: sim.introTicks, lost: sim.lost || 0,
+    discs: sim.discs.map(d => ({ h: d.body.handle, part: d.part })),
+    tick: sim.tick, introTicks: sim.introTicks, lost: sim.lost || 0, chanceAt: sim.chanceAt,
   };
 }
 
@@ -303,12 +372,13 @@ export function restoreSim(R, stage, snap) {
   const world = R.World.restoreSnapshot(snap.bytes);
   const coins = snap.coins.map(c => ({ body: c.alive ? world.getRigidBody(c.h) : null, id: c.id, alive: c.alive, kind: c.kind, value: c.value }));
   const keys = snap.keys.map(k => ({ body: world.getRigidBody(k.h), key: k.key, x: k.x, hw: k.hw }));
+  const discs = snap.discs.map(d => ({ body: world.getRigidBody(d.h), part: d.part }));
   const sim = {
-    R, world, stage, keys, coins,
+    R, world, stage, keys, coins, discs, holes: stage.parts.filter(p => p.type === 'hole'),
     tick: snap.tick, startTick: snap.tick, started: true, introTicks: snap.introTicks,
     hand: stage.hand, won: 0, score: 0, dropped: 0, events: [], lost: snap.lost, feverMeter: 0, feverUntil: -1,
     lastDrop: -1e9, lastWin: -1e9, limit: stage.time * CFG.hz, over: false, overReason: '',
-    specials: [], waves: [],
+    specials: [], waves: [], chanceAt: snap.chanceAt,
   };
   sim.addCoin = (x, y, z, q, ccd, kind = 'n', value = 1) => {
     const body = world.createRigidBody(

@@ -10,6 +10,10 @@
 //   3 block:  x z w d h (mm)
 //   4 rainbow: x z v       虹コイン（v 枚分）
 //   5 tower:  x z n v      コインタワー（n 枚積み、1枚 v 枚分）
+//   6 pile:   x z w d n    コインの山（中心 x z・幅 w・奥行き d の範囲に n 枚を積む。初期コインとは別に足す）
+//   7 chance: x z          CHANCE のコインが降る場所（無ければ、ストロークが一番短い鍵の前）
+//   8 hole:   x z r mul    ボーナス穴（床に触れたコインの中心が入ると吸い込み、価値×mul を獲得）
+//   9 disc:   x z r speed  回転盤（床とほぼ同じ高さ。speed は度/秒、負なら逆回り）
 
 export const KEY_FIELDS = ['w', 'stroke', 'period', 'phase'];
 export const FIELD_W = 300;   // 場の幅(mm)
@@ -18,9 +22,13 @@ export const PART_FIELDS = {
   block: ['x', 'z', 'w', 'd', 'h'],
   rainbow: ['x', 'z', 'v'],
   tower: ['x', 'z', 'n', 'v'],
+  pile: ['x', 'z', 'w', 'd', 'n'],
+  chance: ['x', 'z'],
+  hole: ['x', 'z', 'r', 'mul'],
+  disc: ['x', 'z', 'r', 'speed'],
 };
-const TYPE_ID = { keys: 1, peg: 2, block: 3, rainbow: 4, tower: 5 };
-const TYPE_NAME = { 1: 'keys', 2: 'peg', 3: 'block', 4: 'rainbow', 5: 'tower' };
+const TYPE_ID = { keys: 1, peg: 2, block: 3, rainbow: 4, tower: 5, pile: 6, chance: 7, hole: 8, disc: 9 };
+const TYPE_NAME = { 1: 'keys', 2: 'peg', 3: 'block', 4: 'rainbow', 5: 'tower', 6: 'pile', 7: 'chance', 8: 'hole', 9: 'disc' };
 
 export function encodeStage(st) {
   const b = [];
@@ -71,8 +79,13 @@ export const RANGES = {
   block: { x: [-140, 140], z: [-50, 95], w: [5, 200], d: [5, 100], h: [3, 60] },
   rainbow: { x: [-130, 130], z: [-160, 90], v: [2, 50] },
   tower: { x: [-130, 130], z: [-160, 90], n: [2, 20], v: [1, 10] },
+  pile: { x: [-130, 130], z: [-150, 90], w: [30, 300], d: [30, 200], n: [5, 150] },
+  chance: { x: [-110, 110], z: [-120, 60] },
+  hole: { x: [-125, 125], z: [-100, 85], r: [15, 40], mul: [2, 10] },
+  disc: { x: [-120, 120], z: [-90, 80], r: [20, 90], speed: [-180, 180] },
 };
-const NAME_JA = { peg: 'ピン', block: 'ブロック', rainbow: '虹コイン', tower: 'コインタワー' };
+export const MAX_COINS = 500;   // 初期コインと山の合計
+const NAME_JA = { peg: 'ピン', block: 'ブロック', rainbow: '虹コイン', tower: 'コインタワー', pile: 'コインの山', chance: 'CHANCE の場所', hole: 'ボーナス穴', disc: '回転盤' };
 
 // 物理が壊れない範囲かを確かめる（URL は誰でも書き換えられる）
 export function validateStage(st) {
@@ -92,6 +105,8 @@ export function validateStage(st) {
     if (KEY_FIELDS.some(f => out(k[f], RANGES.key[f])) || k.phase >= k.period) bad('鍵');
   }
   if (st.parts.length > 40) bad('部品は40個まで');
+  if (st.parts.filter(p => p.type === 'chance').length > 1) bad('CHANCE の場所は1つ');
+  if (st.coins + st.parts.reduce((a, p) => a + (p.type === 'pile' ? p.n : 0), 0) > MAX_COINS) bad('コインは合計' + MAX_COINS + '枚まで');
   for (const p of st.parts) {
     if (p.type === 'keys') continue;
     const r = RANGES[p.type];

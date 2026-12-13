@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import R from './vendor/rapier-det-0.21.0.mjs';
-import * as S from './core/sim.js?v=6';
-import * as G from './core/stage.js?v=3';
-import { STAGES } from './core/stages.js?v=7';
-import { createEditor } from './editor.js?v=8';
-import * as LOOK from './look.js?v=6';
+import * as S from './core/sim.js?v=7';
+import * as G from './core/stage.js?v=4';
+import { STAGES } from './core/stages.js?v=9';
+import { createEditor } from './editor.js?v=10';
+import * as LOOK from './look.js?v=7';
 import { createFX } from './fx.js?v=6';
 import * as M from './meta.js?v=1';
 import { T, lang, setLang } from './i18n.js?v=1';
@@ -85,13 +85,26 @@ const cabinet = LOOK.buildCabinet(scene, F, C, P, INSET, QUALITY);
 let keyMeshes = [];
 // keys: [{ x, hw }]（物理の鍵でもエディタの配置でもよい）
 function buildStageMeshes(keys, parts) {
-  stageGroup.clear();
+  stageGroup.clear(); discMeshes = [];
   keyMeshes = keys.map((k, i) => solid(LOOK.keyGeometry(k.hw * 2 - INSET * 2, P.hy * 2 - INSET, P.hz * 2 - INSET * 2), LOOK.keyMaterials[i % 2](), k.x, P.hy - INSET / 2, 0));
   for (const p of parts) {
     if (p.type === 'peg') solid(new THREE.CylinderGeometry(p.r / 10, p.r / 10, p.h / 10, 24), LOOK.partMaterial(), p.x / 10, p.h / 20, p.z / 10);
     else if (p.type === 'block') solid(LOOK.keyGeometry(p.w / 10, p.h / 10, p.d / 10), LOOK.partMaterial(), p.x / 10, p.h / 20, p.z / 10);
+    else if (p.type === 'hole') {
+      const r = p.r / 10;
+      const pit = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color: 0x050203 }));
+      pit.rotation.x = -Math.PI / 2; pit.position.set(p.x / 10, 0.012, p.z / 10); stageGroup.add(pit);
+      const rim = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.28, 40), new THREE.MeshStandardMaterial({ color: 0xf0c050, metalness: 0.8, roughness: 0.25, emissive: 0x6a4200 }));
+      rim.rotation.x = -Math.PI / 2; rim.position.set(p.x / 10, 0.016, p.z / 10); stageGroup.add(rim);
+      const lab = new THREE.Sprite(new THREE.SpriteMaterial({ map: LOOK.textTex('×' + p.mul), transparent: true, depthWrite: false }));
+      lab.scale.set(4, 2, 1); lab.position.set(p.x / 10, 2.6, p.z / 10); lab.renderOrder = 5; stageGroup.add(lab);
+    } else if (p.type === 'disc') {
+      const m = solid(new THREE.CylinderGeometry(p.r / 10, p.r / 10, 0.09, 56), LOOK.discMaterial(), p.x / 10, 0.045, p.z / 10);
+      discMeshes.push({ m, part: p });
+    }
   }
 }
+let discMeshes = [];
 
 // コイン：色はコインごと（金・タワーの銀・虹）
 const MAXC = 700;
@@ -146,6 +159,10 @@ const markMat = new THREE.SpriteMaterial({ map: markTex, depthTest: false, trans
 const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
 const beamGeo = new THREE.CylinderGeometry(0.35, 0.9, 12, 16, 1, true); beamGeo.translate(0, 6, 0);
 const markPool = [];
+// CHANCE の降る場所：5秒前から光の柱で知らせる
+const chanceBeam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 14, 24, 1, true).translate(0, 7, 0),
+  new THREE.MeshBasicMaterial({ color: 0xff7ab8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
+chanceBeam.visible = false; scene.add(chanceBeam);
 function rainMark(i) {
   if (!markPool[i]) {
     const s = new THREE.Sprite(markMat); s.scale.set(2.6, 3.2, 1); s.renderOrder = 10;
@@ -229,6 +246,7 @@ function draw(now) {
       const ext = Math.max(0, Math.min(1, (k.body.translation().z - P.zBack) / Math.max(0.1, k.key.stroke / 10)));
       keyMeshes[i].material.emissive.setRGB(0.5 * ext * ext, 0.3 * ext * ext, 0.06 * ext * ext);
     });
+    for (const d of discMeshes) d.m.rotation.y = S.discAngle(d.part, sim.tick - 1 + (alpha < 1 ? alpha : 1));
     sim.keys.forEach((k, i) => { if (!keyMeshes[i]) return; const z = k.body.translation().z; keyMeshes[i].position.z = keyPrev && alpha < 1 ? keyPrev[i] + (z - keyPrev[i]) * alpha : z; });
   }
   if (!sim) { coinMesh.count = 0; for (const m of rainPool) m.visible = false; for (const m of markPool) m.s.visible = m.b.visible = false; }
@@ -377,8 +395,8 @@ function flushHits(dt) {
   hitQueue = [];
 }
 const projV = new THREE.Vector3();
-function floatText(x, text, cls) {
-  projV.set(x, 0.5, F.front + 0.5).project(camera);
+function floatText(x, text, cls, z = F.front + 0.5) {
+  projV.set(x, 0.5, z).project(camera);
   const el = document.createElement('div');
   el.className = 'pop ' + (cls || '');
   el.textContent = text;
@@ -396,7 +414,8 @@ function consumeEvents(now) {
     fx.flash = Math.min(3, fx.flash + 0.8);
     FX.onWin(e, now, s => fx.shake = Math.max(fx.shake, s));
     $('won').classList.remove('bump'); void $('won').offsetWidth; $('won').classList.add('bump');
-    if (e.kind === 'r') { floatText(e.x, `${T('虹', 'RAINBOW')} +${e.value}`, 'rain'); fx.stopUntil = now + 160; }
+    if (e.hole) { sfx.tower(e.x); floatText(e.x, `×${e.hole} +${e.value}`, 'rain', e.z); FX.sparks(e.x, 0.3, e.z, 14, 'gold', 5, 4, 0.45); fx.shake = Math.max(fx.shake, 0.4); }
+    else if (e.kind === 'r') { floatText(e.x, `${T('虹', 'RAINBOW')} +${e.value}`, 'rain'); fx.stopUntil = now + 160; }
     else if (e.kind === 't') { sfx.tower(e.x); floatText(e.x, `+${e.value}`, 'silver'); fx.shake = Math.max(fx.shake, 0.5); }
     else { sfx.coin(e.x, now); floatText(e.x, `+${e.value}`, e.fever ? 'fever' : ''); }
     if (e.feverStart) { FX.say('FEVER!', 'fever', 1600); FX.shower(220, 'rainbow'); sfx.fanfare(); fx.shake = Math.max(fx.shake, 1.2); }
@@ -468,7 +487,7 @@ function enterEditor(code) {
 
 function newSim() {
   if (sim) sim.world.free();
-  inputs = []; pending = null; rpK = 0; speed = 1; paused = false; introFast = false; evSeen = 0; lastSec = -1; chanceShown = false; holding = false;
+  inputs = []; pending = null; rpK = 0; speed = 1; paused = false; introFast = false; evSeen = 0; lastSec = -1; chanceShown = false; chanceWarn = -1; holding = false;
   FX.reset(); $('time').classList.remove('hurry');
   disp.length = 0; prevV.length = 0; prevPose.length = 0; keyPrev = null; alpha = 1; hitQueue = [];
   msg('');
@@ -784,7 +803,7 @@ function feverTune(now) {
   sfx.note(FEVER_NOTES[b % 16], b % 4 === 0);
 }
 
-let lastSec = -1, chanceShown = false;
+let lastSec = -1, chanceShown = false, chanceWarn = -1;
 function hud() {
   const on = sim && sim.started;
   $('bPause').style.display = (state === 'play' || state === 'replay') ? '' : 'none';
@@ -812,6 +831,13 @@ function hud() {
     else sfx.tick(sec <= 10);
   }
   // 中盤の CHANCE（物理が降らせる。ここでは知らせるだけ）
+  const tc = S.chanceTick(sim) - S.playTick(sim);
+  chanceBeam.visible = live && tc > -60 && tc <= 300 && !!sim.chanceAt;
+  if (chanceBeam.visible) {
+    chanceBeam.position.set(sim.chanceAt[0], 0, sim.chanceAt[1]);
+    chanceBeam.material.opacity = (tc > 0 ? 0.12 + 0.1 * Math.abs(Math.sin(performance.now() / 160)) : 0.25 * (1 + tc / 60));
+    if (tc > 0 && chanceWarn < 0) { chanceWarn = 1; FX.say(T('まもなく CHANCE', 'CHANCE SOON'), '', 1100); }
+  }
   if (live && S.playTick(sim) >= S.chanceTick(sim) && !chanceShown) { chanceShown = true; FX.say('CHANCE!', 'big', 1300); FX.shower(120, 'gold'); sfx.fanfare(); }
   $('timebar').style.transform = `scaleX(${Math.max(0, 1 - t / sim.limit)})`;
 }

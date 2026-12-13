@@ -12,11 +12,12 @@ const L = {
   coins: [T('はじめのコイン', 'Starting coins'), T('枚', ''), 10], hand: [T('手持ち', 'In hand'), T('枚', ''), 1], time: [T('制限時間', 'Time limit'), T('秒', 's'), 5],
   w: [T('幅', 'Width'), 'mm', 10], stroke: [T('押し出し', 'Stroke'), 'mm', 5], period: [T('周期', 'Period'), T('秒', 's'), 0], phase: [T('ずらし', 'Offset'), T('秒', 's'), 0],
   x: [T('左右', 'X'), 'mm', 5], z: [T('前後', 'Z'), 'mm', 5], r: [T('太さ（半径）', 'Radius'), 'mm', 1], h: [T('高さ', 'Height'), 'mm', 1], d: [T('奥行き', 'Depth'), 'mm', 5],
-  v: [T('価値', 'Value'), T('枚分', ''), 1], n: [T('積む枚数', 'Stack'), T('枚', ''), 1],
+  v: [T('価値', 'Value'), T('枚分', ''), 1], n: [T('枚数', 'Coins'), T('枚', ''), 1],
+  mul: [T('倍率', 'Multiplier'), '×', 1], speed: [T('回転（度/秒）', 'Spin (°/s)'), '', 10],
 };
-const PART_JA = { peg: T('ピン', 'Peg'), block: T('ブロック', 'Block'), rainbow: T('虹コイン', 'Rainbow coin'), tower: T('コインタワー', 'Coin tower') };
+const PART_JA = { peg: T('ピン', 'Peg'), block: T('ブロック', 'Block'), rainbow: T('虹コイン', 'Rainbow coin'), tower: T('コインタワー', 'Coin tower'), pile: T('コインの山', 'Coin pile'), hole: T('ボーナス穴', 'Bonus hole'), disc: T('回転盤', 'Turntable'), chance: T('CHANCE の場所', 'CHANCE spot') };
 const NEW_PART = {
-  peg: { r: 12, h: 30 }, block: { w: 60, d: 20, h: 25 }, rainbow: { v: 10 }, tower: { n: 8, v: 2 },
+  peg: { r: 12, h: 30 }, block: { w: 60, d: 20, h: 25 }, rainbow: { v: 10 }, tower: { n: 8, v: 2 }, pile: { w: 80, d: 50, n: 40 }, hole: { r: 25, mul: 3 }, disc: { r: 60, speed: 60 }, chance: {},
 };
 
 export function createEditor(api) {
@@ -44,6 +45,9 @@ export function createEditor(api) {
   const grp = new THREE.Group();
   scene.add(grp);
   const silverMat = new THREE.MeshStandardMaterial({ color: 0xd7dde4, metalness: 0.6, roughness: 0.35 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 0.7, roughness: 0.3 });
+  const pileMat = new THREE.MeshBasicMaterial({ color: 0xffc94a, transparent: true, opacity: 0.22, depthWrite: false });
+  const chanceMat = new THREE.MeshBasicMaterial({ color: 0xff5fa8, transparent: true, opacity: 0.35, depthWrite: false });
   const ringGeo = new THREE.RingGeometry(1, 1.15, 40);
   const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd36a, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
   ring.rotation.x = -Math.PI / 2;
@@ -66,13 +70,19 @@ export function createEditor(api) {
     st.parts.forEach((p, i) => {
       if (p.type === 'rainbow') {
         const m = new THREE.Mesh(coinGeo, rainMat); m.position.set(p.x / 10, baseY(p), p.z / 10); grp.add(m);
+      } else if (p.type === 'pile') {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(p.w / 10, p.d / 10), pileMat); m.rotation.x = -Math.PI / 2; m.position.set(p.x / 10, 0.04, p.z / 10); grp.add(m);
+        const k = Math.min(p.n, 12);
+        for (let j = 0; j < k; j++) { const c = new THREE.Mesh(coinGeo, goldMat); c.position.set(p.x / 10 + ((j % 4) - 1.5) * Math.min(2.6, p.w / 45), C.coinHH + ((j / 12 * 3) | 0) * 0.32, p.z / 10 + ((((j / 4) | 0) % 3) - 1) * Math.min(2.6, p.d / 35)); grp.add(c); }
+      } else if (p.type === 'chance') {
+        const m = new THREE.Mesh(new THREE.CircleGeometry(3.2, 32), chanceMat); m.rotation.x = -Math.PI / 2; m.position.set(p.x / 10, 0.05, p.z / 10); grp.add(m);
       } else if (p.type === 'tower') {
         for (let j = 0; j < p.n; j++) { const m = new THREE.Mesh(coinGeo, silverMat); m.position.set(p.x / 10, baseY(p) + j * C.coinHH * 2, p.z / 10); grp.add(m); }
       }
     });
     const p = st.parts[sel];
     if (p && p.type !== 'keys') {
-      const rad = p.type === 'block' ? Math.hypot(p.w, p.d) / 20 + 0.3 : p.type === 'peg' ? p.r / 10 + 0.4 : C.coinR + 0.4;
+      const rad = p.type === 'block' || p.type === 'pile' ? Math.hypot(p.w, p.d) / 20 + 0.3 : p.type === 'peg' || p.type === 'hole' || p.type === 'disc' ? p.r / 10 + 0.4 : p.type === 'chance' ? 3.6 : C.coinR + 0.4;
       ring.scale.set(rad, rad, 1); ring.position.set(p.x / 10, 0.03, p.z / 10); grp.add(ring);
     }
     const zt = tool || (p && p.type !== 'keys' ? p.type : null);
@@ -201,6 +211,7 @@ export function createEditor(api) {
       for (const f of G.PART_FIELDS[sp.type]) bindRange(`pf_${f}`, v => sp[f] = v, v => v, L[f][1]);
       $('ePartDel').onclick = () => { begin(); st.parts.splice(sel, 1); sel = -1; commit(true); };
       $('ePartCopy').onclick = () => {
+        if (sp.type === 'chance') return;   // CHANCE の場所は1つだけ
         if (st.parts.length >= 40) { $('edErr').textContent = T('部品は40個までです', 'Up to 40 parts'); return; }
         begin();
         const c = { ...sp }, r = RG[sp.type];
@@ -223,7 +234,7 @@ export function createEditor(api) {
     let best = -1, bd = 1e9;
     st.parts.forEach((p, i) => {
       if (p.type === 'keys') return;
-      const reach = p.type === 'block' ? Math.max(p.w, p.d) / 2 + 15 : p.type === 'peg' ? p.r + 15 : 25;
+      const reach = p.type === 'block' || p.type === 'pile' ? Math.max(p.w, p.d) / 2 + 15 : p.type === 'peg' || p.type === 'hole' || p.type === 'disc' ? p.r + 15 : p.type === 'chance' ? 35 : 25;
       const d = Math.hypot(pt.x - p.x, pt.z - p.z);
       if (d < reach && d < bd) { bd = d; best = i; }
     });
@@ -239,6 +250,8 @@ export function createEditor(api) {
     if (tool) {
       if (st.parts.length >= 40) { $('edErr').textContent = T('部品は40個までです', 'Up to 40 parts'); return; }
       begin();
+      const old = tool === 'chance' ? st.parts.findIndex(q => q.type === 'chance') : -1;   // CHANCE の場所は1つだけ：置き直す
+      if (old >= 0) { place(st.parts[old], pt); sel = old; tool = null; drag = true; commit(true); return; }
       const p = { type: tool, x: 0, z: 0, ...NEW_PART[tool] };
       // 種類ごとの並び順に合わせる（エンコードは PART_FIELDS の順で読み書きするので形は自由）
       place(p, pt);
@@ -339,7 +352,11 @@ function autoStage(kind, G, STAGES) {
       const x = R(7, 11) * 10, z = R(5, 8) * 10, w = R(3, 6) * 10, d = R(2, 4) * 10, h = R(10, 20);
       parts.push({ type: 'block', x: -x, z, w, d, h }, { type: 'block', x, z, w, d, h });
     }
-    const st = { coins: R(20, 30) * 10, hand: 20, time: 60, seed: (Math.random() * 0xffffffff) >>> 0, parts };
+    // コインの山（メリハリ）：1〜2か所。穴・回転盤はときどき
+    for (let i = 0, n = R(1, 2); i < n; i++) parts.push({ type: 'pile', x: R(-9, 9) * 10, z: R(3, 6) * 10, w: R(7, 13) * 10, d: R(5, 8) * 10, n: R(4, 7) * 10 });
+    if (Math.random() < 0.5) parts.push({ type: 'hole', x: R(-10, 10) * 10, z: R(1, 6) * 10, r: R(20, 28), mul: R(2, 4) });
+    if (Math.random() < 0.4) parts.push({ type: 'disc', x: R(-6, 6) * 10, z: R(-2, 3) * 10, r: R(4, 7) * 10, speed: (Math.random() < 0.5 ? -1 : 1) * R(4, 9) * 10 });
+    const st = { coins: R(12, 18) * 10, hand: 20, time: 60, seed: (Math.random() * 0xffffffff) >>> 0, parts };
     try { return G.validateStage(st); } catch (e) { /* 範囲外なら作り直す */ }
   }
   return structuredClone(STAGES[0].stage);

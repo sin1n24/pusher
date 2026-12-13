@@ -88,6 +88,36 @@ export const keyMaterials = [
   () => new THREE.MeshStandardMaterial({ color: 0xe9e5dc, roughness: 0.45, metalness: 0.0 }),
   () => new THREE.MeshStandardMaterial({ color: 0xc9cdd3, roughness: 0.45, metalness: 0.0 }),
 ];
+// 文字の板（ボーナス穴の倍率など）
+const textCache = new Map();
+export function textTex(t) {
+  if (textCache.has(t)) return textCache.get(t);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = '900 46px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 8; g.strokeStyle = '#3a0810'; g.strokeText(t, 64, 34);
+  g.fillStyle = '#ffd86a'; g.fillText(t, 64, 34);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  textCache.set(t, tex); return tex;
+}
+// 回転盤：放射の縞で回っているのが見える
+let discTex = null;
+export function discMaterial() {
+  if (!discTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#6b1424'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = i % 2 ? '#8e1f33' : '#c9a043';
+      g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, 128, i * Math.PI / 6, (i + 1) * Math.PI / 6); g.closePath(); g.fill();
+    }
+    g.fillStyle = '#f0d070'; g.beginPath(); g.arc(128, 128, 18, 0, Math.PI * 2); g.fill();
+    discTex = new THREE.CanvasTexture(c); discTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const top = new THREE.MeshStandardMaterial({ map: discTex, roughness: 0.4, metalness: 0.35 });
+  const side = new THREE.MeshStandardMaterial({ color: 0xc9a043, metalness: 0.8, roughness: 0.3 });
+  return [side, top, side];
+}
 export const partMaterial = () => new THREE.MeshStandardMaterial({ color: 0x8aa3b8, roughness: 0.32, metalness: 0.65 });
 
 // ---- 場と筐体 ----
